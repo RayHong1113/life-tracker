@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/activity_label.dart';
 import '../../providers/activity_provider.dart';
+import '../../widgets/primary_action_button.dart';
 
 class LabelFormScreen extends StatefulWidget {
   final ActivityCategoryLabel? existingLabel;
@@ -116,20 +117,10 @@ class _LabelFormScreenState extends State<LabelFormScreen> {
               const Spacer(),
 
               // Save Button
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: _saveForm,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A73E8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Text(
-                    isEditing ? 'Save Changes' : 'Create Label',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                ),
+              PrimaryActionButton(
+                label: isEditing ? 'Save Changes' : 'Create Label',
+                onPressed: _saveForm,
+                fontSize: 16.0,
               ),
             ],
           ),

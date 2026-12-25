@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/activity_log.dart';
 import '../../providers/activity_provider.dart';
+import '../../widgets/confirm_delete_dialog.dart';
 import 'add_activity_screen.dart';
 import 'utils/timeline_layout_helper.dart';
 import 'widgets/calendar_date_header.dart';
@@ -70,43 +71,29 @@ class _CalendarViewState extends State<CalendarView> {
 
   void _safeDeleteActivity(
       ActivityProvider provider, ActivityLog activity) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete Activity?'),
-        content: Text.rich(
-          TextSpan(
-            style: const TextStyle(
-                fontSize: 13, height: 1.4, color: Colors.black87),
-            children: [
-              const TextSpan(text: 'Are you sure you want to delete '),
-              TextSpan(
-                text: activity.title,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: activity.color,
-                ),
+    final confirm = await ConfirmDeleteDialog.show(
+      context,
+      title: 'Delete Activity?',
+      content: Text.rich(
+        TextSpan(
+          style: const TextStyle(
+              fontSize: 13, height: 1.4, color: Colors.black87),
+          children: [
+            const TextSpan(text: 'Are you sure you want to delete '),
+            TextSpan(
+              text: activity.title,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: activity.color,
               ),
-              const TextSpan(text: '?'),
-            ],
-          ),
+            ),
+            const TextSpan(text: '?'),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Delete',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
       ),
     );
 
-    if (confirm == true) {
+    if (confirm) {
       await provider.deleteActivity(activity.id);
     }
   }

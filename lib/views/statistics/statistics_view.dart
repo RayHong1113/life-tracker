@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/activity_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../widgets/empty_state_view.dart';
 import 'category_detail_screen.dart';
 import 'models/category_stats.dart';
 import 'utils/statistics_calculator.dart';
@@ -213,36 +214,11 @@ class _StatisticsViewState extends State<StatisticsView> {
 
                         // Empty State vs Active Visual Charts
                         if (allStatsList.isEmpty)
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 36.0,
-                              horizontal: 16.0,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16.0),
-                              border: Border.all(color: Colors.grey.shade200),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.calendar_today_outlined,
-                                  size: 42,
-                                  color: Colors.grey.shade400,
-                                ),
-                                const SizedBox(height: 12),
-                                const Text(
-                                  'No Activity Logs for This Period',
-                                  style: TextStyle(
-                                    color: Colors.black87,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
+                          const EmptyStateView(
+                            icon: Icons.calendar_today_outlined,
+                            title: 'No Activity Logs for This Period',
+                            iconSize: 42.0,
+                            showCardContainer: true,
                           )
                         else ...[
                           if (activeStatsList.isEmpty)

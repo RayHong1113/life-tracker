@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../widgets/confirm_delete_dialog.dart';
+import '../../widgets/empty_state_view.dart';
 
 /// Screen allowing users to manage excluded/untracked dates that should not be counted
 /// towards daily average calculations in statistics.
@@ -91,31 +93,16 @@ class ManageExcludedDaysScreen extends StatelessWidget {
 
   /// Confirms and clears all excluded dates
   Future<void> _confirmClearAll(BuildContext context, SettingsProvider provider) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Clear All Excluded Dates?'),
-        content: const Text(
+    final confirm = await ConfirmDeleteDialog.show(
+      context,
+      title: 'Clear All Excluded Dates?',
+      message:
           'This will remove all untracked dates from the exclusion list and include them back in daily average calculations.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Clear All'),
-          ),
-        ],
-      ),
+      confirmText: 'Clear All',
+      useFilledConfirmButton: true,
     );
 
-    if (confirm == true) {
+    if (confirm) {
       await provider.clearAllExcludedDates();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -230,31 +217,11 @@ class ManageExcludedDaysScreen extends StatelessWidget {
               // Excluded dates list / empty state
               Expanded(
                 child: excludedList.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.event_available_outlined,
-                              size: 64,
-                              color: Colors.grey.shade400,
-                            ),
-                            const SizedBox(height: 12),
-                            const Text(
-                              'No untracked days excluded yet',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.black54,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Tap above to add days you forgot to track.',
-                              style: TextStyle(fontSize: 13, color: Colors.grey),
-                            ),
-                          ],
-                        ),
+                    ? const EmptyStateView(
+                        icon: Icons.event_available_outlined,
+                        title: 'No untracked days excluded yet',
+                        subtitle: 'Tap above to add days you forgot to track.',
+                        iconSize: 64.0,
                       )
                     : ListView.builder(
                         padding: const EdgeInsets.only(top: 4, bottom: 24),

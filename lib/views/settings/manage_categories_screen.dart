@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/activity_provider.dart';
-import 'category_form_screen.dart';
 import '../../models/activity_category.dart';
+import '../../widgets/confirm_delete_dialog.dart';
+import '../../widgets/primary_action_button.dart';
+import 'category_form_screen.dart';
 
 class ManageCategoriesScreen extends StatelessWidget {
   const ManageCategoriesScreen({super.key});
@@ -97,50 +99,32 @@ class ManageCategoriesScreen extends StatelessWidget {
                         return;
                       }
 
-                      final confirm = await showDialog<bool>(
-                        context: context,
-                        builder: (dialogContext) => AlertDialog(
-                          title: const Text('Delete Category?'),
-                          content: Text.rich(
-                            TextSpan(
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  height: 1.4,
-                                  color: Colors.black87),
-                              children: [
-                                const TextSpan(text: 'By deleting '),
-                                TextSpan(
-                                  text: category.name,
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: category.color),
-                                ),
-                                const TextSpan(
-                                    text:
-                                        ', all activity logs recorded under this category will also be permanently deleted.'),
-                              ],
-                            ),
+                      final confirm = await ConfirmDeleteDialog.show(
+                        context,
+                        title: 'Delete Category?',
+                        content: Text.rich(
+                          TextSpan(
+                            style: const TextStyle(
+                                fontSize: 13,
+                                height: 1.4,
+                                color: Colors.black87),
+                            children: [
+                              const TextSpan(text: 'By deleting '),
+                              TextSpan(
+                                text: category.name,
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: category.color),
+                              ),
+                              const TextSpan(
+                                  text:
+                                      ', all activity logs recorded under this category will also be permanently deleted.'),
+                            ],
                           ),
-                          actions: [
-                            TextButton(
-                              onPressed: () =>
-                                  Navigator.pop(dialogContext, false),
-                              child: const Text('Cancel'),
-                            ),
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                  foregroundColor: Colors.redAccent),
-                              onPressed: () =>
-                                  Navigator.pop(dialogContext, true),
-                              child: const Text('Delete',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.bold)),
-                            ),
-                          ],
                         ),
                       );
 
-                      if (confirm == true) {
+                      if (confirm) {
                         await provider.deleteCategory(category.id);
                       }
                     },
@@ -154,26 +138,10 @@ class ManageCategoriesScreen extends StatelessWidget {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16.0),
-          child: SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton.icon(
-              onPressed: () => _navigateToForm(context),
-              icon: const Icon(Icons.add, color: Colors.white, size: 22),
-              label: const Text(
-                'Add New Category',
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1A73E8),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-                elevation: 2,
-              ),
-            ),
+          child: PrimaryActionButton(
+            label: 'Add New Category',
+            icon: Icons.add,
+            onPressed: () => _navigateToForm(context),
           ),
         ),
       ),

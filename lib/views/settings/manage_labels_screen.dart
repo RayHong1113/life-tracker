@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/activity_label.dart';
 import '../../providers/activity_provider.dart';
+import '../../widgets/confirm_delete_dialog.dart';
+import '../../widgets/empty_state_view.dart';
+import '../../widgets/primary_action_button.dart';
 import 'label_form_screen.dart';
 
 class ManageLabelsScreen extends StatelessWidget {
@@ -31,12 +34,10 @@ class ManageLabelsScreen extends StatelessWidget {
           final labels = provider.labels;
 
           if (labels.isEmpty) {
-            return const Center(
-              child: Text(
-                'No labels created yet.\nTap below to add your first label!',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey, fontSize: 15),
-              ),
+            return const EmptyStateView(
+              icon: Icons.label_off_outlined,
+              title: 'No labels created yet',
+              subtitle: 'Tap below to add your first label!',
             );
           }
 
@@ -97,26 +98,13 @@ class ManageLabelsScreen extends StatelessWidget {
                       IconButton(
                         icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
                         onPressed: () async {
-                          final confirm = await showDialog<bool>(
-                            context: context,
-                            builder: (dialogContext) => AlertDialog(
-                              title: const Text('Delete Label?'),
-                              content: Text('Are you sure you want to delete "${label.name}"?'),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(dialogContext, false),
-                                  child: const Text('Cancel'),
-                                ),
-                                TextButton(
-                                  style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
-                                  onPressed: () => Navigator.pop(dialogContext, true),
-                                  child: const Text('Delete', style: TextStyle(fontWeight: FontWeight.bold)),
-                                ),
-                              ],
-                            ),
+                          final confirm = await ConfirmDeleteDialog.show(
+                            context,
+                            title: 'Delete Label?',
+                            message: 'Are you sure you want to delete "${label.name}"?',
                           );
 
-                          if (confirm == true) {
+                          if (confirm) {
                             await provider.deleteLabel(label.id);
                           }
                         },
@@ -137,26 +125,10 @@ class ManageLabelsScreen extends StatelessWidget {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16.0),
-          child: SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton.icon(
-              onPressed: () => _navigateToForm(context),
-              icon: const Icon(Icons.add, color: Colors.white, size: 22),
-              label: const Text(
-                'Add New Label',
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1A73E8),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-                elevation: 2,
-              ),
-            ),
+          child: PrimaryActionButton(
+            label: 'Add New Label',
+            icon: Icons.add,
+            onPressed: () => _navigateToForm(context),
           ),
         ),
       ),

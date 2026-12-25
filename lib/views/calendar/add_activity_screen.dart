@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../../models/activity_log.dart';
 import '../../models/activity_category.dart';
 import '../../providers/activity_provider.dart';
+import '../../widgets/confirm_delete_dialog.dart';
+import '../../widgets/primary_action_button.dart';
 import '../settings/manage_labels_screen.dart';
 
 class AddActivityScreen extends StatefulWidget {
@@ -255,26 +257,13 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
   }
 
   void _confirmDelete() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (confirmContext) => AlertDialog(
-        title: const Text('Delete Activity'),
-        content: const Text('Are you sure you want to delete this activity?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(confirmContext, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
-            onPressed: () => Navigator.pop(confirmContext, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirm = await ConfirmDeleteDialog.show(
+      context,
+      title: 'Delete Activity',
+      message: 'Are you sure you want to delete this activity?',
     );
 
-    if (confirm == true && mounted) {
+    if (confirm && mounted) {
       final provider = Provider.of<ActivityProvider>(context, listen: false);
       await provider.deleteActivity(widget.existingActivity!.id);
       if (mounted) {
@@ -609,24 +598,11 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
 
             Padding(
               padding: const EdgeInsets.all(16.0),
-              child: SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A73E8),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    elevation: 3,
-                  ),
-                  onPressed: () => _saveActivity(categories),
-                  child: Text(
-                    isEditing ? 'Update Activity' : 'Save Activity',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ),
+              child: PrimaryActionButton(
+                label: isEditing ? 'Update Activity' : 'Save Activity',
+                onPressed: () => _saveActivity(categories),
+                elevation: 3.0,
+                fontSize: 16.0,
               ),
             ),
           ],
