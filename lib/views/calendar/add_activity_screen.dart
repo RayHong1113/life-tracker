@@ -1,25 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../models/activity_log.dart';
 import '../../models/activity_category.dart';
+import '../../models/activity_log.dart';
 import '../../providers/activity_provider.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/confirm_delete_dialog.dart';
 import '../../widgets/primary_action_button.dart';
 import '../settings/manage_labels_screen.dart';
-import 'widgets/activity_time_note_card.dart';
-import 'widgets/activity_label_selector.dart';
 import 'widgets/activity_category_grid.dart';
+import 'widgets/activity_label_selector.dart';
+import 'widgets/activity_time_note_card.dart';
 
 class AddActivityScreen extends StatefulWidget {
   final DateTime selectedDate;
-  final int? initialHour;
   final DateTime? initialStartTime;
   final ActivityLog? existingActivity;
 
   const AddActivityScreen({
     super.key,
     required this.selectedDate,
-    this.initialHour,
     this.initialStartTime,
     this.existingActivity,
   });
@@ -30,121 +29,57 @@ class AddActivityScreen extends StatefulWidget {
 
 class _AddActivityScreenState extends State<AddActivityScreen> {
   late final TextEditingController _notesController;
-
-  late DateTime _startDate;
-  late TimeOfDay _startTimeOfDay;
-  late DateTime _endDate;
-  late TimeOfDay _endTimeOfDay;
+  late DateTime _startDateTime;
+  late DateTime _endDateTime;
 
   ActivityCategory? _selectedCategory;
   final Set<String> _selectedLabelNames = {};
 
+  bool get _isEditing => widget.existingActivity != null;
+
+  DateTime _addOneHour(DateTime dt) =>
+      DateTime(dt.year, dt.month, dt.day, dt.hour + 1, dt.minute);
+
+  DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
+
   @override
   void initState() {
     super.initState();
-    final isEditing = widget.existingActivity != null;
-    final now = DateTime.now();
+    final existing = widget.existingActivity;
+    _notesController = TextEditingController(text: existing?.description ?? '');
 
-    _notesController = TextEditingController(
-      text: isEditing ? widget.existingActivity!.description : '',
-    );
-
-    if (isEditing) {
-      final activity = widget.existingActivity!;
-      _startDate = DateTime(
-        activity.startTime.year,
-        activity.startTime.month,
-        activity.startTime.day,
-      );
-      _startTimeOfDay = TimeOfDay.fromDateTime(activity.startTime);
-
-      final end = activity.endTime ??
-          DateTime(
-            activity.startTime.year,
-            activity.startTime.month,
-            activity.startTime.day,
-            activity.startTime.hour + 1,
-            activity.startTime.minute,
-          );
-      _endDate = DateTime(end.year, end.month, end.day);
-      _endTimeOfDay = TimeOfDay.fromDateTime(end);
-
-      _selectedLabelNames.addAll(activity.labelNames);
-      if (activity.labelName != null && activity.labelName!.isNotEmpty) {
-        _selectedLabelNames.add(activity.labelName!);
+    if (existing != null) {
+      _startDateTime = existing.startTime;
+      _endDateTime = existing.endTime ?? _addOneHour(existing.startTime);
+      _selectedLabelNames.addAll(existing.labelNames);
+      if (existing.labelName != null && existing.labelName!.isNotEmpty) {
+        _selectedLabelNames.add(existing.labelName!);
       }
-    } else {
-      final baseDate = widget.initialStartTime != null
-          ? DateTime(
-              widget.initialStartTime!.year,
-              widget.initialStartTime!.month,
-              widget.initialStartTime!.day,
-            )
-          : DateTime(
-              widget.selectedDate.year,
-              widget.selectedDate.month,
-              widget.selectedDate.day,
-            );
-
-      final isToday = now.year == baseDate.year &&
-          now.month == baseDate.month &&
-          now.day == baseDate.day;
-
-      _startDate = baseDate;
-
-      if (isToday) {
-        final targetHour =
-            widget.initialStartTime?.hour ?? widget.initialHour ?? now.hour;
-        final targetMinute = widget.initialStartTime?.minute ?? now.minute;
-
-        _startTimeOfDay = TimeOfDay(hour: targetHour, minute: targetMinute);
-        _endDate = baseDate;
-        _endTimeOfDay = TimeOfDay.fromDateTime(now);
-      } else {
-        final targetHour =
-            widget.initialStartTime?.hour ?? widget.initialHour ?? 9;
-        final targetMinute = widget.initialStartTime?.minute ?? 0;
-
-        _startTimeOfDay = TimeOfDay(hour: targetHour, minute: targetMinute);
-        _endDate = baseDate;
-        _endTimeOfDay = TimeOfDay(
-          hour: (_startTimeOfDay.hour + 1) % 24,
-          minute: _startTimeOfDay.minute,
-        );
-      }
-
-      final startDateTime = DateTime(
-        _startDate.year,
-        _startDate.month,
-        _startDate.day,
-        _startTimeOfDay.hour,
-        _startTimeOfDay.minute,
-      );
-
-      final endDateTime = DateTime(
-        _endDate.year,
-        _endDate.month,
-        _endDate.day,
-        _endTimeOfDay.hour,
-        _endTimeOfDay.minute,
-      );
-
-      if (endDateTime.isBefore(startDateTime)) {
-        final adjustedEnd = DateTime(
-          startDateTime.year,
-          startDateTime.month,
-          startDateTime.day,
-          startDateTime.hour + 1,
-          startDateTime.minute,
-        );
-        _endDate = DateTime(
-          adjustedEnd.year,
-          adjustedEnd.month,
-          adjustedEnd.day,
-        );
-        _endTimeOfDay = TimeOfDay.fromDateTime(adjustedEnd);
-      }
+      return;
     }
+
+    final now = DateTime.now();
+    final base = widget.initialStartTime ?? widget.selectedDate;
+    final isToday = now.year == base.year &&
+        now.month == base.month &&
+        now.day == base.day;
+
+    _startDateTime = widget.initialStartTime ??
+        DateTime(
+          base.year,
+          base.month,
+          base.day,
+          isToday ? now.hour : 9,
+          isToday ? now.minute : 0,
+        );
+
+    final defaultEnd = isToday
+        ? DateTime(now.year, now.month, now.day, now.hour, now.minute)
+        : _addOneHour(_startDateTime);
+
+    _endDateTime = defaultEnd.isBefore(_startDateTime)
+        ? _addOneHour(_startDateTime)
+        : defaultEnd;
   }
 
   @override
@@ -153,159 +88,120 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
     super.dispose();
   }
 
-  Future<TimeOfDay?> _pickTime(TimeOfDay initial) async {
-    return await showTimePicker(
+  ActivityCategory? _resolveCategory(List<ActivityCategory> categories) {
+    if (_selectedCategory != null) return _selectedCategory;
+    if (categories.isEmpty) return null;
+    if (!_isEditing) return categories.first;
+
+    final existing = widget.existingActivity!;
+    return categories.firstWhere(
+      (cat) =>
+          cat.name == existing.title ||
+          cat.color.toARGB32() == existing.color.toARGB32(),
+      orElse: () => categories.first,
+    );
+  }
+
+  Future<void> _pickDate({required bool isStart}) async {
+    final startDay = _dateOnly(_startDateTime);
+    final endDay = _dateOnly(_endDateTime);
+
+    final picked = await showDatePicker(
       context: context,
-      initialTime: initial,
+      initialDate: isStart
+          ? startDay
+          : (endDay.isBefore(startDay) ? startDay : endDay),
+      firstDate: isStart ? DateTime(2020) : startDay,
+      lastDate: DateTime(2030),
+    );
+    if (picked == null) return;
+
+    setState(() {
+      if (isStart) {
+        _startDateTime = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          _startDateTime.hour,
+          _startDateTime.minute,
+        );
+        if (_dateOnly(_endDateTime).isBefore(picked)) {
+          _endDateTime = DateTime(
+            picked.year,
+            picked.month,
+            picked.day,
+            _endDateTime.hour,
+            _endDateTime.minute,
+          );
+        }
+      } else {
+        _endDateTime = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          _endDateTime.hour,
+          _endDateTime.minute,
+        );
+      }
+    });
+  }
+
+  Future<void> _pickTime({required bool isStart}) async {
+    final current = isStart ? _startDateTime : _endDateTime;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current),
       initialEntryMode: TimePickerEntryMode.dial,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
         child: child!,
       ),
     );
-  }
+    if (picked == null) return;
 
-  Future<void> _handlePickStartDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _startDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
+    final updated = DateTime(
+      current.year,
+      current.month,
+      current.day,
+      picked.hour,
+      picked.minute,
     );
-    if (picked != null) {
-      setState(() {
-        _startDate = DateTime(picked.year, picked.month, picked.day);
-        if (_endDate.isBefore(_startDate)) {
-          _endDate = _startDate;
-        }
-      });
-    }
-  }
 
-  Future<void> _handlePickStartTime() async {
-    final time = await _pickTime(_startTimeOfDay);
-    if (time != null) {
-      setState(() => _startTimeOfDay = time);
-    }
-  }
-
-  Future<void> _handlePickEndDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _endDate.isBefore(_startDate) ? _startDate : _endDate,
-      firstDate: _startDate,
-      lastDate: DateTime(2030),
-    );
-    if (picked != null) {
-      setState(() {
-        _endDate = DateTime(picked.year, picked.month, picked.day);
-      });
-    }
-  }
-
-  Future<void> _handlePickEndTime() async {
-    final time = await _pickTime(_endTimeOfDay);
-    if (time != null) {
-      final newEndDT = DateTime(
-        _endDate.year,
-        _endDate.month,
-        _endDate.day,
-        time.hour,
-        time.minute,
-      );
-      final startDT = DateTime(
-        _startDate.year,
-        _startDate.month,
-        _startDate.day,
-        _startTimeOfDay.hour,
-        _startTimeOfDay.minute,
-      );
-
-      if (newEndDT.isBefore(startDT)) {
-        _showLightSnackBar('End time cannot be earlier than start time');
-        return;
+    if (!isStart && updated.isBefore(_startDateTime)) {
+      if (mounted) {
+        AppSnackBar.show(context, 'End time cannot be earlier than start time');
       }
-
-      setState(() => _endTimeOfDay = time);
-    }
-  }
-
-  /// Displays a compact floating SnackBar notification.
-  void _showLightSnackBar(String message) {
-    if (!mounted) return;
-
-    // Clear previous SnackBar to avoid stacking notifications on rapid clicks
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.info_outline, color: Colors.white70, size: 16),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-        behavior: SnackBarBehavior.floating,
-        elevation: 2.0,
-        backgroundColor: const Color(0xFF323F4B),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24.0),
-        ),
-        margin: const EdgeInsets.symmetric(horizontal: 40.0, vertical: 16.0),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  void _saveActivity(List<ActivityCategory> categories) async {
-    if (categories.isEmpty) return;
-
-    final category = _selectedCategory ?? categories[0];
-
-    final startDateTime = DateTime(
-      _startDate.year,
-      _startDate.month,
-      _startDate.day,
-      _startTimeOfDay.hour,
-      _startTimeOfDay.minute,
-    );
-
-    final endDateTime = DateTime(
-      _endDate.year,
-      _endDate.month,
-      _endDate.day,
-      _endTimeOfDay.hour,
-      _endTimeOfDay.minute,
-    );
-
-    // Validate time order before saving
-    if (endDateTime.isBefore(startDateTime)) {
-      _showLightSnackBar('End time cannot be earlier than start time');
       return;
     }
 
-    final isEditing = widget.existingActivity != null;
+    setState(() {
+      if (isStart) {
+        _startDateTime = updated;
+      } else {
+        _endDateTime = updated;
+      }
+    });
+  }
+
+  void _saveActivity(List<ActivityCategory> categories) {
+    final category = _resolveCategory(categories);
+    if (category == null) return;
+
+    if (_endDateTime.isBefore(_startDateTime)) {
+      AppSnackBar.show(context, 'End time cannot be earlier than start time');
+      return;
+    }
+
     final firstLabel =
         _selectedLabelNames.isNotEmpty ? _selectedLabelNames.first : null;
 
     final activity = ActivityLog(
-      id: isEditing
+      id: _isEditing
           ? widget.existingActivity!.id
           : DateTime.now().millisecondsSinceEpoch.toString(),
       title: category.name,
-      startTime: startDateTime,
-      endTime: endDateTime,
+      startTime: _startDateTime,
+      endTime: _endDateTime,
       description: _notesController.text.trim(),
       color: category.color,
       labelId: firstLabel,
@@ -314,18 +210,16 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
     );
 
     final provider = Provider.of<ActivityProvider>(context, listen: false);
-    if (isEditing) {
+    if (_isEditing) {
       provider.updateActivity(activity);
     } else {
       provider.addActivity(activity);
     }
 
-    if (mounted) {
-      Navigator.pop(context);
-    }
+    Navigator.pop(context);
   }
 
-  void _confirmDelete() async {
+  Future<void> _confirmDelete() async {
     final confirm = await ConfirmDeleteDialog.show(
       context,
       title: 'Delete Activity',
@@ -345,18 +239,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
   Widget build(BuildContext context) {
     final provider = Provider.of<ActivityProvider>(context);
     final categories = provider.categories;
-    final isEditing = widget.existingActivity != null;
-
-    if (categories.isNotEmpty) {
-      _selectedCategory ??= categories.firstWhere(
-        (cat) =>
-            isEditing &&
-            (cat.name == widget.existingActivity!.title ||
-                cat.color.toARGB32() ==
-                    widget.existingActivity!.color.toARGB32()),
-        orElse: () => categories[0],
-      );
-    }
+    final activeCategory = _resolveCategory(categories);
 
     return Scaffold(
       backgroundColor: const Color(0xFF1E262C),
@@ -368,7 +251,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          isEditing ? 'Edit Activity' : 'Add Activity',
+          _isEditing ? 'Edit Activity' : 'Add Activity',
           style: const TextStyle(
             color: Colors.white,
             fontSize: 18,
@@ -377,7 +260,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
         ),
         centerTitle: true,
         actions: [
-          if (isEditing)
+          if (_isEditing)
             IconButton(
               icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
               tooltip: 'Delete Activity',
@@ -396,36 +279,29 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ActivityTimeNoteCard(
-                      startDate: _startDate,
-                      startTime: _startTimeOfDay,
-                      endDate: _endDate,
-                      endTime: _endTimeOfDay,
+                      startDateTime: _startDateTime,
+                      endDateTime: _endDateTime,
                       notesController: _notesController,
-                      onPickStartDate: _handlePickStartDate,
-                      onPickStartTime: _handlePickStartTime,
-                      onPickEndDate: _handlePickEndDate,
-                      onPickEndTime: _handlePickEndTime,
+                      onPickStartDate: () => _pickDate(isStart: true),
+                      onPickStartTime: () => _pickTime(isStart: true),
+                      onPickEndDate: () => _pickDate(isStart: false),
+                      onPickEndTime: () => _pickTime(isStart: false),
                     ),
                     const SizedBox(height: 20),
                     ActivityLabelSelector(
                       labels: provider.labels,
                       selectedLabelNames: _selectedLabelNames,
-                      onManageLabelsTap: () async {
-                        await Navigator.push(
+                      onManageLabelsTap: () {
+                        Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (context) => const ManageLabelsScreen(),
                           ),
                         );
-                        if (mounted) {
-                          setState(() {});
-                        }
                       },
                       onToggleLabel: (labelName) {
                         setState(() {
-                          if (_selectedLabelNames.contains(labelName)) {
-                            _selectedLabelNames.remove(labelName);
-                          } else {
+                          if (!_selectedLabelNames.remove(labelName)) {
                             _selectedLabelNames.add(labelName);
                           }
                         });
@@ -434,7 +310,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                     const SizedBox(height: 16),
                     ActivityCategoryGrid(
                       categories: categories,
-                      selectedCategory: _selectedCategory,
+                      selectedCategory: activeCategory,
                       onSelectCategory: (category) {
                         setState(() => _selectedCategory = category);
                       },
@@ -447,7 +323,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: PrimaryActionButton(
-                label: isEditing ? 'Update Activity' : 'Save Activity',
+                label: _isEditing ? 'Update Activity' : 'Save Activity',
                 onPressed: () => _saveActivity(categories),
                 elevation: 3.0,
                 fontSize: 16.0,

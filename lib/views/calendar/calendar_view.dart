@@ -120,7 +120,6 @@ class _CalendarViewState extends State<CalendarView> {
       MaterialPageRoute(
         builder: (context) => AddActivityScreen(
           selectedDate: selectedDate,
-          initialHour: initialHour,
           initialStartTime: customStartTime,
           existingActivity: existingActivity,
         ),

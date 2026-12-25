@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 
 /// Card containing start/end date-time pickers and the activity notes input field.
 class ActivityTimeNoteCard extends StatelessWidget {
-  final DateTime startDate;
-  final TimeOfDay startTime;
-  final DateTime endDate;
-  final TimeOfDay endTime;
+  final DateTime startDateTime;
+  final DateTime endDateTime;
   final TextEditingController notesController;
   final VoidCallback onPickStartDate;
   final VoidCallback onPickStartTime;
@@ -14,10 +12,8 @@ class ActivityTimeNoteCard extends StatelessWidget {
 
   const ActivityTimeNoteCard({
     super.key,
-    required this.startDate,
-    required this.startTime,
-    required this.endDate,
-    required this.endTime,
+    required this.startDateTime,
+    required this.endDateTime,
     required this.notesController,
     required this.onPickStartDate,
     required this.onPickStartTime,
@@ -37,11 +33,11 @@ class ActivityTimeNoteCard extends StatelessWidget {
     BuildContext context, {
     required IconData icon,
     required String label,
-    required DateTime date,
-    required TimeOfDay time,
+    required DateTime dateTime,
     required VoidCallback onPickDate,
     required VoidCallback onPickTime,
   }) {
+    final timeOfDay = TimeOfDay.fromDateTime(dateTime);
     return ListTile(
       dense: true,
       leading: Icon(icon, color: Colors.white70, size: 20),
@@ -56,7 +52,7 @@ class ActivityTimeNoteCard extends StatelessWidget {
             style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
             onPressed: onPickDate,
             child: Text(
-              _formatDate(date),
+              _formatDate(dateTime),
               style: const TextStyle(color: Colors.white, fontSize: 12),
             ),
           ),
@@ -64,7 +60,7 @@ class ActivityTimeNoteCard extends StatelessWidget {
             style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
             onPressed: onPickTime,
             child: Text(
-              time.format(context),
+              timeOfDay.format(context),
               style: const TextStyle(color: Colors.white, fontSize: 12),
             ),
           ),
@@ -83,8 +79,7 @@ class ActivityTimeNoteCard extends StatelessWidget {
             context,
             icon: Icons.play_circle_outline,
             label: 'Start',
-            date: startDate,
-            time: startTime,
+            dateTime: startDateTime,
             onPickDate: onPickStartDate,
             onPickTime: onPickStartTime,
           ),
@@ -93,8 +88,7 @@ class ActivityTimeNoteCard extends StatelessWidget {
             context,
             icon: Icons.stop_circle_outlined,
             label: 'End',
-            date: endDate,
-            time: endTime,
+            dateTime: endDateTime,
             onPickDate: onPickEndDate,
             onPickTime: onPickEndTime,
           ),
