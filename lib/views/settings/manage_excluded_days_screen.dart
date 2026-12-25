@@ -139,7 +139,7 @@ class ManageExcludedDaysScreen extends StatelessWidget {
           backgroundColor: const Color(0xFFF8F9FA),
           appBar: AppBar(
             title: const Text(
-              'Excluded Days (Untracked)',
+              'Excluded Days',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
             ),
             backgroundColor: Colors.white,

@@ -565,7 +565,7 @@ class _SettingsViewState extends State<SettingsView> {
                     child: Icon(Icons.event_busy_outlined,
                         color: Color(0xFFD93025), size: 22),
                   ),
-                  title: const Text('Excluded Days (Untracked)',
+                  title: const Text('Excluded Days',
                       style: TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: const Text('Exclude forgotten days from daily average calculations',
                       style: TextStyle(fontSize: 12, color: Colors.grey)),
