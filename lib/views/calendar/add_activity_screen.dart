@@ -6,6 +6,9 @@ import '../../providers/activity_provider.dart';
 import '../../widgets/confirm_delete_dialog.dart';
 import '../../widgets/primary_action_button.dart';
 import '../settings/manage_labels_screen.dart';
+import 'widgets/activity_time_note_card.dart';
+import 'widgets/activity_label_selector.dart';
+import 'widgets/activity_category_grid.dart';
 
 class AddActivityScreen extends StatefulWidget {
   final DateTime selectedDate;
@@ -43,7 +46,8 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
     final now = DateTime.now();
 
     _notesController = TextEditingController(
-        text: isEditing ? widget.existingActivity!.description : '');
+      text: isEditing ? widget.existingActivity!.description : '',
+    );
 
     if (isEditing) {
       final activity = widget.existingActivity!;
@@ -104,8 +108,9 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
         _startTimeOfDay = TimeOfDay(hour: targetHour, minute: targetMinute);
         _endDate = baseDate;
         _endTimeOfDay = TimeOfDay(
-            hour: (_startTimeOfDay.hour + 1) % 24,
-            minute: _startTimeOfDay.minute);
+          hour: (_startTimeOfDay.hour + 1) % 24,
+          minute: _startTimeOfDay.minute,
+        );
       }
 
       final startDateTime = DateTime(
@@ -132,8 +137,11 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
           startDateTime.hour + 1,
           startDateTime.minute,
         );
-        _endDate =
-            DateTime(adjustedEnd.year, adjustedEnd.month, adjustedEnd.day);
+        _endDate = DateTime(
+          adjustedEnd.year,
+          adjustedEnd.month,
+          adjustedEnd.day,
+        );
         _endTimeOfDay = TimeOfDay.fromDateTime(adjustedEnd);
       }
     }
@@ -143,11 +151,6 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
   void dispose() {
     _notesController.dispose();
     super.dispose();
-  }
-
-  String _formatDate(DateTime date) {
-    final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return '${months[date.month - 1]} ${date.day}, ${date.year}';
   }
 
   Future<TimeOfDay?> _pickTime(TimeOfDay initial) async {
@@ -162,10 +165,75 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
     );
   }
 
+  Future<void> _handlePickStartDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _startDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+    );
+    if (picked != null) {
+      setState(() {
+        _startDate = DateTime(picked.year, picked.month, picked.day);
+        if (_endDate.isBefore(_startDate)) {
+          _endDate = _startDate;
+        }
+      });
+    }
+  }
+
+  Future<void> _handlePickStartTime() async {
+    final time = await _pickTime(_startTimeOfDay);
+    if (time != null) {
+      setState(() => _startTimeOfDay = time);
+    }
+  }
+
+  Future<void> _handlePickEndDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _endDate.isBefore(_startDate) ? _startDate : _endDate,
+      firstDate: _startDate,
+      lastDate: DateTime(2030),
+    );
+    if (picked != null) {
+      setState(() {
+        _endDate = DateTime(picked.year, picked.month, picked.day);
+      });
+    }
+  }
+
+  Future<void> _handlePickEndTime() async {
+    final time = await _pickTime(_endTimeOfDay);
+    if (time != null) {
+      final newEndDT = DateTime(
+        _endDate.year,
+        _endDate.month,
+        _endDate.day,
+        time.hour,
+        time.minute,
+      );
+      final startDT = DateTime(
+        _startDate.year,
+        _startDate.month,
+        _startDate.day,
+        _startTimeOfDay.hour,
+        _startTimeOfDay.minute,
+      );
+
+      if (newEndDT.isBefore(startDT)) {
+        _showLightSnackBar('End time cannot be earlier than start time');
+        return;
+      }
+
+      setState(() => _endTimeOfDay = time);
+    }
+  }
+
   /// Displays a compact floating SnackBar notification.
   void _showLightSnackBar(String message) {
     if (!mounted) return;
-    
+
     // Clear previous SnackBar to avoid stacking notifications on rapid clicks
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
@@ -202,7 +270,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
 
   void _saveActivity(List<ActivityCategory> categories) async {
     if (categories.isEmpty) return;
-    
+
     final category = _selectedCategory ?? categories[0];
 
     final startDateTime = DateTime(
@@ -228,7 +296,8 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
     }
 
     final isEditing = widget.existingActivity != null;
-    final firstLabel = _selectedLabelNames.isNotEmpty ? _selectedLabelNames.first : null;
+    final firstLabel =
+        _selectedLabelNames.isNotEmpty ? _selectedLabelNames.first : null;
 
     final activity = ActivityLog(
       id: isEditing
@@ -276,12 +345,15 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
   Widget build(BuildContext context) {
     final provider = Provider.of<ActivityProvider>(context);
     final categories = provider.categories;
-
     final isEditing = widget.existingActivity != null;
 
     if (categories.isNotEmpty) {
       _selectedCategory ??= categories.firstWhere(
-        (cat) => isEditing && (cat.name == widget.existingActivity!.title || cat.color.toARGB32() == widget.existingActivity!.color.toARGB32()),
+        (cat) =>
+            isEditing &&
+            (cat.name == widget.existingActivity!.title ||
+                cat.color.toARGB32() ==
+                    widget.existingActivity!.color.toARGB32()),
         orElse: () => categories[0],
       );
     }
@@ -297,7 +369,11 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
         ),
         title: Text(
           isEditing ? 'Edit Activity' : 'Add Activity',
-          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         centerTitle: true,
         actions: [
@@ -319,120 +395,22 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      color: const Color(0xFF263238),
-                      child: Column(
-                        children: [
-                          ListTile(
-                            dense: true,
-                            leading: const Icon(Icons.play_circle_outline, color: Colors.white70, size: 20),
-                            title: const Text('Start', style: TextStyle(color: Colors.white70, fontSize: 13)),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                TextButton(
-                                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                                  onPressed: () async {
-                                    final picked = await showDatePicker(
-                                      context: context,
-                                      initialDate: _startDate,
-                                      firstDate: DateTime(2020),
-                                      lastDate: DateTime(2030),
-                                    );
-                                    if (picked != null) {
-                                      setState(() {
-                                        _startDate = DateTime(picked.year, picked.month, picked.day);
-                                        if (_endDate.isBefore(_startDate)) {
-                                          _endDate = _startDate;
-                                        }
-                                      });
-                                    }
-                                  },
-                                  child: Text(_formatDate(_startDate), style: const TextStyle(color: Colors.white, fontSize: 12)),
-                                ),
-                                TextButton(
-                                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                                  onPressed: () async {
-                                    final time = await _pickTime(_startTimeOfDay);
-                                    if (time != null) {
-                                      setState(() {
-                                        _startTimeOfDay = time;
-                                      });
-                                    }
-                                  },
-                                  child: Text(_startTimeOfDay.format(context), style: const TextStyle(color: Colors.white, fontSize: 12)),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Divider(height: 1, color: Colors.white12, indent: 50),
-                          ListTile(
-                            dense: true,
-                            leading: const Icon(Icons.stop_circle_outlined, color: Colors.white70, size: 20),
-                            title: const Text('End', style: TextStyle(color: Colors.white70, fontSize: 13)),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                TextButton(
-                                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                                  onPressed: () async {
-                                    final picked = await showDatePicker(
-                                      context: context,
-                                      initialDate: _endDate.isBefore(_startDate) ? _startDate : _endDate,
-                                      firstDate: _startDate,
-                                      lastDate: DateTime(2030),
-                                    );
-                                    if (picked != null) {
-                                      setState(() => _endDate = DateTime(picked.year, picked.month, picked.day));
-                                    }
-                                  },
-                                  child: Text(_formatDate(_endDate), style: const TextStyle(color: Colors.white, fontSize: 12)),
-                                ),
-                                TextButton(
-                                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                                  onPressed: () async {
-                                    final time = await _pickTime(_endTimeOfDay);
-                                    if (time != null) {
-                                      final newEndDT = DateTime(_endDate.year, _endDate.month, _endDate.day, time.hour, time.minute);
-                                      final startDT = DateTime(_startDate.year, _startDate.month, _startDate.day, _startTimeOfDay.hour, _startTimeOfDay.minute);
-
-                                      if (newEndDT.isBefore(startDT)) {
-                                        _showLightSnackBar('End time cannot be earlier than start time');
-                                        return;
-                                      }
-
-                                      setState(() => _endTimeOfDay = time);
-                                    }
-                                  },
-                                  child: Text(_endTimeOfDay.format(context), style: const TextStyle(color: Colors.white, fontSize: 12)),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Divider(height: 1, color: Colors.white12, indent: 50),
-                          ListTile(
-                            dense: true,
-                            leading: const Icon(Icons.edit_note_outlined, color: Colors.white70, size: 20),
-                            title: TextField(
-                              controller: _notesController,
-                              style: const TextStyle(color: Colors.white, fontSize: 13),
-                              decoration: const InputDecoration(
-                                hintText: 'Write a note...',
-                                hintStyle: TextStyle(color: Colors.white38),
-                                border: InputBorder.none,
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    ActivityTimeNoteCard(
+                      startDate: _startDate,
+                      startTime: _startTimeOfDay,
+                      endDate: _endDate,
+                      endTime: _endTimeOfDay,
+                      notesController: _notesController,
+                      onPickStartDate: _handlePickStartDate,
+                      onPickStartTime: _handlePickStartTime,
+                      onPickEndDate: _handlePickEndDate,
+                      onPickEndTime: _handlePickEndTime,
                     ),
-
                     const SizedBox(height: 20),
-
-                    // Labels Header + Horizontal Multi-Select Chips
-                    InkWell(
-                      onTap: () async {
+                    ActivityLabelSelector(
+                      labels: provider.labels,
+                      selectedLabelNames: _selectedLabelNames,
+                      onManageLabelsTap: () async {
                         await Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -443,151 +421,22 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                           setState(() {});
                         }
                       },
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: 16.0, vertical: 8.0),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(Icons.local_offer,
-                                    color: Color(0xFF00E676), size: 20),
-                                SizedBox(width: 12),
-                                Text(
-                                  'Labels',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Icon(Icons.chevron_right,
-                                color: Colors.white54, size: 20),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                      child: Row(
-                        children: provider.labels.map((label) {
-                          final isSelected =
-                              _selectedLabelNames.contains(label.name);
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8.0),
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  if (isSelected) {
-                                    _selectedLabelNames.remove(label.name);
-                                  } else {
-                                    _selectedLabelNames.add(label.name);
-                                  }
-                                });
-                              },
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 200),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? const Color(0xFF00C853)
-                                      : const Color(0xFF2C353D),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (isSelected) ...[
-                                      const Icon(Icons.check,
-                                          color: Colors.white, size: 16),
-                                      const SizedBox(width: 4),
-                                    ],
-                                    Text(
-                                      label.name,
-                                      style: TextStyle(
-                                        color: isSelected
-                                            ? Colors.white
-                                            : Colors.white70,
-                                        fontSize: 13,
-                                        fontWeight: isSelected
-                                            ? FontWeight.bold
-                                            : FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
+                      onToggleLabel: (labelName) {
+                        setState(() {
+                          if (_selectedLabelNames.contains(labelName)) {
+                            _selectedLabelNames.remove(labelName);
+                          } else {
+                            _selectedLabelNames.add(labelName);
+                          }
+                        });
+                      },
                     ),
                     const SizedBox(height: 16),
-
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16.0),
-                      child: Text(
-                        'Select Category',
-                        style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 4,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: 0.82,
-                      ),
-                      itemCount: categories.length,
-                      itemBuilder: (context, index) {
-                        final category = categories[index];
-                        final isSelected = _selectedCategory?.id == category.id;
-
-                        return GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              _selectedCategory = category;
-                            });
-                          },
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 200),
-                                width: 48,
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: isSelected ? category.color : const Color(0xFF263238),
-                                  border: isSelected ? Border.all(color: Colors.white, width: 2) : null,
-                                ),
-                                child: Icon(category.icon, color: Colors.white, size: 22),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                category.name,
-                                style: TextStyle(
-                                  color: isSelected ? Colors.white : Colors.white60,
-                                  fontSize: 11,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
-                              ),
-                            ],
-                          ),
-                        );
+                    ActivityCategoryGrid(
+                      categories: categories,
+                      selectedCategory: _selectedCategory,
+                      onSelectCategory: (category) {
+                        setState(() => _selectedCategory = category);
                       },
                     ),
                     const SizedBox(height: 16),
@@ -595,7 +444,6 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                 ),
               ),
             ),
-
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: PrimaryActionButton(

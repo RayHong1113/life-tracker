@@ -5,9 +5,7 @@ import '../../providers/activity_provider.dart';
 import '../../widgets/confirm_delete_dialog.dart';
 import 'add_activity_screen.dart';
 import 'utils/timeline_layout_helper.dart';
-import 'widgets/calendar_date_header.dart';
-import 'widgets/timeline_hour_cell.dart';
-import 'widgets/activity_card_cell.dart';
+import 'widgets/calendar_day_page.dart';
 
 class CalendarView extends StatefulWidget {
   const CalendarView({super.key});
@@ -163,121 +161,55 @@ class _CalendarViewState extends State<CalendarView> {
           },
           itemBuilder: (context, pageIndex) {
             final pageDate = _getDateFromPageIndex(pageIndex);
+            final pageActivities = provider.getActivitiesForDateSync(pageDate);
 
-            final pageScrollController =
-                ScrollController(initialScrollOffset: _currentScrollOffset);
-
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (pageScrollController.hasClients &&
-                  pageScrollController.offset != _currentScrollOffset) {
-                pageScrollController.jumpTo(_currentScrollOffset);
-              }
-            });
-
-            return Column(
-              children: [
-                CalendarDateHeader(
-                  pageDate: pageDate,
-                  onDateSelected: (newDate) =>
-                      _animateToDate(newDate, provider),
-                  onPrevDay: () {
-                    final prevDate = DateTime(
-                      pageDate.year,
-                      pageDate.month,
-                      pageDate.day - 1,
-                    );
-                    _animateToDate(prevDate, provider);
-                  },
-                  onNextDay: () {
-                    final nextDate = DateTime(
-                      pageDate.year,
-                      pageDate.month,
-                      pageDate.day + 1,
-                    );
-                    _animateToDate(nextDate, provider);
-                  },
-                ),
-                Expanded(
-                  child: Builder(
-                    builder: (context) {
-                      final pageActivities =
-                          provider.getActivitiesForDateSync(pageDate);
-                      final positionedActivities =
-                          TimelineLayoutHelper.calculateOverlapPositions(
-                              pageActivities);
-
-                      return NotificationListener<ScrollNotification>(
-                        onNotification: (scrollNotification) {
-                          if (scrollNotification is ScrollUpdateNotification &&
-                              scrollNotification.metrics.axis ==
-                                  Axis.vertical) {
-                            _currentScrollOffset =
-                                scrollNotification.metrics.pixels;
-                          }
-                          return false;
-                        },
-                        child: SingleChildScrollView(
-                          controller: pageScrollController,
-                          padding: const EdgeInsets.only(
-                              top: 12.0, bottom: 24.0, left: 6.0, right: 6.0),
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final gridContentWidth = constraints.maxWidth -
-                                  TimelineLayoutHelper.timeLabelWidth;
-
-                              return Stack(
-                                children: [
-                                  Column(
-                                    children: List.generate(24, (hour) {
-                                      return TimelineHourCell(
-                                        hour: hour,
-                                        pageActivities: pageActivities,
-                                        pageDate: pageDate,
-                                        selectedHour: _selectedHour,
-                                        isFullHourSelected:
-                                            _isFullHourSelected,
-                                        onSelectFullHour: () {
-                                          setState(() {
-                                            _selectedHour = hour;
-                                            _isFullHourSelected = true;
-                                          });
-                                        },
-                                        onSelectRemainingSlot: () {
-                                          setState(() {
-                                            _selectedHour = hour;
-                                            _isFullHourSelected = false;
-                                          });
-                                        },
-                                      );
-                                    }),
-                                  ),
-                                  ...positionedActivities.map((pos) {
-                                    return ActivityCardCell(
-                                      pos: pos,
-                                      pageDate: pageDate,
-                                      gridContentWidth: gridContentWidth,
-                                      categories: provider.categories,
-                                      onTap: () {
-                                        _openAddOrEditActivityScreen(
-                                          context,
-                                          selectedDate: provider.selectedDate,
-                                          existingActivity: pos.activity,
-                                        );
-                                      },
-                                      onDelete: () => _safeDeleteActivity(
-                                          provider, pos.activity),
-                                    );
-                                  }),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
+            return CalendarDayPage(
+              key: ValueKey(pageIndex),
+              pageDate: pageDate,
+              pageActivities: pageActivities,
+              categories: provider.categories,
+              selectedHour: _selectedHour,
+              isFullHourSelected: _isFullHourSelected,
+              initialScrollOffset: _currentScrollOffset,
+              onScrollOffsetChanged: (offset) => _currentScrollOffset = offset,
+              onDateSelected: (newDate) => _animateToDate(newDate, provider),
+              onPrevDay: () {
+                final prevDate = DateTime(
+                  pageDate.year,
+                  pageDate.month,
+                  pageDate.day - 1,
+                );
+                _animateToDate(prevDate, provider);
+              },
+              onNextDay: () {
+                final nextDate = DateTime(
+                  pageDate.year,
+                  pageDate.month,
+                  pageDate.day + 1,
+                );
+                _animateToDate(nextDate, provider);
+              },
+              onSelectFullHour: (hour) {
+                setState(() {
+                  _selectedHour = hour;
+                  _isFullHourSelected = true;
+                });
+              },
+              onSelectRemainingSlot: (hour) {
+                setState(() {
+                  _selectedHour = hour;
+                  _isFullHourSelected = false;
+                });
+              },
+              onActivityTap: (activity) {
+                _openAddOrEditActivityScreen(
+                  context,
+                  selectedDate: provider.selectedDate,
+                  existingActivity: activity,
+                );
+              },
+              onActivityDelete: (activity) =>
+                  _safeDeleteActivity(provider, activity),
             );
           },
         ),
@@ -300,7 +232,10 @@ class _CalendarViewState extends State<CalendarView> {
               );
             } else {
               smartStartTime = TimelineLayoutHelper.getSmartStartTime(
-                  selectedDate, _selectedHour!, currentActivities);
+                selectedDate,
+                _selectedHour!,
+                currentActivities,
+              );
             }
           }
 
