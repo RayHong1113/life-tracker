@@ -15,14 +15,14 @@ class CalendarView extends StatefulWidget {
 }
 
 class _CalendarViewState extends State<CalendarView> {
-  int? _selectedHour;
-  bool _isFullHourSelected = false;
-
   static const int _basePageOffset = 10000;
+
   final DateTime _initialDate = DateTime.now();
   late final PageController _pageController =
       PageController(initialPage: _basePageOffset);
 
+  int? _selectedHour;
+  bool _isFullHourSelected = false;
   bool _isAnimatingPage = false;
   double _currentScrollOffset = 0.0;
 
@@ -46,20 +46,34 @@ class _CalendarViewState extends State<CalendarView> {
     final initialUtc =
         DateTime.utc(_initialDate.year, _initialDate.month, _initialDate.day);
     final targetUtc = DateTime.utc(date.year, date.month, date.day);
-    final dayDifference = targetUtc.difference(initialUtc).inDays;
-    return _basePageOffset + dayDifference;
+    return _basePageOffset + targetUtc.difference(initialUtc).inDays;
   }
 
-  void _animateToDate(DateTime targetDate, ActivityProvider provider) async {
+  void _syncPageController(int targetPageIndex) {
+    if (!_pageController.hasClients || _isAnimatingPage) return;
+    final currentPage = _pageController.page?.round() ?? _basePageOffset;
+    if (currentPage == targetPageIndex) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_pageController.hasClients || _isAnimatingPage) return;
+      final curr = _pageController.page?.round() ?? _basePageOffset;
+      if (curr != targetPageIndex) {
+        _pageController.jumpToPage(targetPageIndex);
+      }
+    });
+  }
+
+  Future<void> _animateToDate(
+    DateTime targetDate,
+    ActivityProvider provider,
+  ) async {
     if (_isAnimatingPage) return;
     _isAnimatingPage = true;
-
     provider.setSelectedDate(targetDate);
 
-    final targetPageIndex = _getPageIndexFromDate(targetDate);
     if (_pageController.hasClients) {
       await _pageController.animateToPage(
-        targetPageIndex,
+        _getPageIndexFromDate(targetDate),
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeInOut,
       );
@@ -67,15 +81,34 @@ class _CalendarViewState extends State<CalendarView> {
     _isAnimatingPage = false;
   }
 
-  void _safeDeleteActivity(
-      ActivityProvider provider, ActivityLog activity) async {
+  void _shiftDay(DateTime baseDate, int deltaDays, ActivityProvider provider) {
+    _animateToDate(
+      DateTime(baseDate.year, baseDate.month, baseDate.day + deltaDays),
+      provider,
+    );
+  }
+
+  void _selectHour(int hour, {required bool isFullHour}) {
+    setState(() {
+      _selectedHour = hour;
+      _isFullHourSelected = isFullHour;
+    });
+  }
+
+  Future<void> _safeDeleteActivity(
+    ActivityProvider provider,
+    ActivityLog activity,
+  ) async {
     final confirm = await ConfirmDeleteDialog.show(
       context,
       title: 'Delete Activity?',
       content: Text.rich(
         TextSpan(
           style: const TextStyle(
-              fontSize: 13, height: 1.4, color: Colors.black87),
+            fontSize: 13,
+            height: 1.4,
+            color: Colors.black87,
+          ),
           children: [
             const TextSpan(text: 'Are you sure you want to delete '),
             TextSpan(
@@ -96,34 +129,48 @@ class _CalendarViewState extends State<CalendarView> {
     }
   }
 
-  Future<void> _openAddOrEditActivityScreen(
-    BuildContext context, {
+  void _openActivityEditor({
     required DateTime selectedDate,
-    int? initialHour,
-    int? initialMinute,
     DateTime? initialStartTime,
     ActivityLog? existingActivity,
-  }) async {
-    DateTime? customStartTime = initialStartTime;
-    if (customStartTime == null && initialHour != null) {
-      customStartTime = DateTime(
-        selectedDate.year,
-        selectedDate.month,
-        selectedDate.day,
-        initialHour,
-        initialMinute ?? 0,
-      );
-    }
-
-    await Navigator.push(
+  }) {
+    Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => AddActivityScreen(
+        builder: (_) => AddActivityScreen(
           selectedDate: selectedDate,
-          initialStartTime: customStartTime,
+          initialStartTime: initialStartTime,
           existingActivity: existingActivity,
         ),
       ),
+    );
+  }
+
+  void _handleAddActivity(ActivityProvider provider, DateTime selectedDate) {
+    DateTime? smartStartTime;
+    if (_selectedHour != null) {
+      if (_isFullHourSelected) {
+        smartStartTime = DateTime(
+          selectedDate.year,
+          selectedDate.month,
+          selectedDate.day,
+          _selectedHour!,
+          0,
+        );
+      } else {
+        final currentActivities =
+            provider.getActivitiesForDateSync(selectedDate);
+        smartStartTime = TimelineLayoutHelper.getSmartStartTime(
+          selectedDate,
+          _selectedHour!,
+          currentActivities,
+        );
+      }
+    }
+
+    _openActivityEditor(
+      selectedDate: selectedDate,
+      initialStartTime: smartStartTime,
     );
   }
 
@@ -131,21 +178,7 @@ class _CalendarViewState extends State<CalendarView> {
   Widget build(BuildContext context) {
     final provider = Provider.of<ActivityProvider>(context);
     final selectedDate = provider.selectedDate;
-    final targetPageIndex = _getPageIndexFromDate(selectedDate);
-
-    if (_pageController.hasClients && !_isAnimatingPage) {
-      final currentPage = _pageController.page?.round() ?? _basePageOffset;
-      if (currentPage != targetPageIndex) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_pageController.hasClients && !_isAnimatingPage) {
-            final curr = _pageController.page?.round() ?? _basePageOffset;
-            if (curr != targetPageIndex) {
-              _pageController.jumpToPage(targetPageIndex);
-            }
-          }
-        });
-      }
-    }
+    _syncPageController(_getPageIndexFromDate(selectedDate));
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
@@ -154,59 +187,31 @@ class _CalendarViewState extends State<CalendarView> {
           controller: _pageController,
           onPageChanged: (pageIndex) {
             if (!_isAnimatingPage) {
-              final newDate = _getDateFromPageIndex(pageIndex);
-              provider.setSelectedDate(newDate);
+              provider.setSelectedDate(_getDateFromPageIndex(pageIndex));
             }
           },
           itemBuilder: (context, pageIndex) {
             final pageDate = _getDateFromPageIndex(pageIndex);
-            final pageActivities = provider.getActivitiesForDateSync(pageDate);
 
             return CalendarDayPage(
               key: ValueKey(pageIndex),
               pageDate: pageDate,
-              pageActivities: pageActivities,
+              pageActivities: provider.getActivitiesForDateSync(pageDate),
               categories: provider.categories,
               selectedHour: _selectedHour,
               isFullHourSelected: _isFullHourSelected,
               initialScrollOffset: _currentScrollOffset,
               onScrollOffsetChanged: (offset) => _currentScrollOffset = offset,
               onDateSelected: (newDate) => _animateToDate(newDate, provider),
-              onPrevDay: () {
-                final prevDate = DateTime(
-                  pageDate.year,
-                  pageDate.month,
-                  pageDate.day - 1,
-                );
-                _animateToDate(prevDate, provider);
-              },
-              onNextDay: () {
-                final nextDate = DateTime(
-                  pageDate.year,
-                  pageDate.month,
-                  pageDate.day + 1,
-                );
-                _animateToDate(nextDate, provider);
-              },
-              onSelectFullHour: (hour) {
-                setState(() {
-                  _selectedHour = hour;
-                  _isFullHourSelected = true;
-                });
-              },
-              onSelectRemainingSlot: (hour) {
-                setState(() {
-                  _selectedHour = hour;
-                  _isFullHourSelected = false;
-                });
-              },
-              onActivityTap: (activity) {
-                _openAddOrEditActivityScreen(
-                  context,
-                  selectedDate: provider.selectedDate,
-                  existingActivity: activity,
-                );
-              },
+              onPrevDay: () => _shiftDay(pageDate, -1, provider),
+              onNextDay: () => _shiftDay(pageDate, 1, provider),
+              onSelectFullHour: (hour) => _selectHour(hour, isFullHour: true),
+              onSelectRemainingSlot: (hour) =>
+                  _selectHour(hour, isFullHour: false),
+              onActivityTap: (activity) => _openActivityEditor(
+                selectedDate: provider.selectedDate,
+                existingActivity: activity,
+              ),
               onActivityDelete: (activity) =>
                   _safeDeleteActivity(provider, activity),
             );
@@ -216,37 +221,7 @@ class _CalendarViewState extends State<CalendarView> {
       floatingActionButton: FloatingActionButton(
         elevation: 2,
         backgroundColor: const Color(0xFF1A73E8),
-        onPressed: () async {
-          DateTime? smartStartTime;
-          if (_selectedHour != null) {
-            final currentActivities =
-                await provider.getActivitiesForDate(selectedDate);
-            if (_isFullHourSelected) {
-              smartStartTime = DateTime(
-                selectedDate.year,
-                selectedDate.month,
-                selectedDate.day,
-                _selectedHour!,
-                0,
-              );
-            } else {
-              smartStartTime = TimelineLayoutHelper.getSmartStartTime(
-                selectedDate,
-                _selectedHour!,
-                currentActivities,
-              );
-            }
-          }
-
-          if (context.mounted) {
-            _openAddOrEditActivityScreen(
-              context,
-              selectedDate: selectedDate,
-              initialHour: smartStartTime?.hour ?? _selectedHour,
-              initialStartTime: smartStartTime,
-            );
-          }
-        },
+        onPressed: () => _handleAddActivity(provider, selectedDate),
         child: const Icon(Icons.add, color: Colors.white, size: 28),
       ),
     );
