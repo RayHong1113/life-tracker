@@ -44,7 +44,7 @@ class CloudSyncService {
       } catch (_) {
         await Supabase.initialize(
           url: url.trim(),
-          anonKey: anonKey.trim(),
+          publishableKey: anonKey.trim(),
         );
         _client = Supabase.instance.client;
       }

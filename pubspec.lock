@@ -65,14 +65,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.2"
-  calendar_view:
-    dependency: "direct main"
-    description:
-      name: calendar_view
-      sha256: "116b8797f4d1339883daad31e2a193f5759d6e6778291763ea9c9e49ccd124cd"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.0.0"
   characters:
     dependency: transitive
     description:
@@ -286,11 +278,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.0.0"
-  flutter_localizations:
-    dependency: transitive
-    description: flutter
-    source: sdk
-    version: "0.0.0"
   flutter_plugin_android_lifecycle:
     dependency: transitive
     description:
@@ -405,14 +392,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.1.2"
-  intl:
-    dependency: transitive
-    description:
-      name: intl
-      sha256: "3df61194eb431efc39c4ceba583b95633a403f46c9fd341e550ce0bfa50e9aa5"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.20.2"
   jni:
     dependency: transitive
     description:
@@ -850,38 +829,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.17.1"
-  syncfusion_flutter_calendar:
-    dependency: "direct main"
-    description:
-      name: syncfusion_flutter_calendar
-      sha256: "840d167627b1e757076e519aa82baa84c73293d32c499147c728c4b5b785fc3c"
-      url: "https://pub.dev"
-    source: hosted
-    version: "34.1.33"
-  syncfusion_flutter_core:
-    dependency: transitive
-    description:
-      name: syncfusion_flutter_core
-      sha256: "3e557e1c8cc9a5b4e4f05059d2f618c00c6501f65b8832c766ca68b6785eca2d"
-      url: "https://pub.dev"
-    source: hosted
-    version: "34.1.33"
-  syncfusion_flutter_datepicker:
-    dependency: transitive
-    description:
-      name: syncfusion_flutter_datepicker
-      sha256: dfbb0cf0fb423614715503a0eacdf5b315162daaec76fb6031e1115a95ec08ba
-      url: "https://pub.dev"
-    source: hosted
-    version: "34.1.33"
-  syncfusion_localizations:
-    dependency: transitive
-    description:
-      name: syncfusion_localizations
-      sha256: b2e25713610e2efc357a95d9e6dd65f4dd567cb9ecf111cd505c50de97251831
-      url: "https://pub.dev"
-    source: hosted
-    version: "34.1.33"
   synchronized:
     dependency: transitive
     description:
@@ -906,14 +853,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.10"
-  timezone:
-    dependency: transitive
-    description:
-      name: timezone
-      sha256: "981d1020d6ef8fe1e7b3de5054e5b25579ae7c403d7734adc508ffc47668e9cb"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.11.1"
   typed_data:
     dependency: transitive
     description:
