@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../providers/activity_provider.dart';
 import '../../models/activity_category.dart';
+import '../../providers/activity_provider.dart';
+import '../../widgets/primary_action_button.dart';
 
 class CategoryFormScreen extends StatefulWidget {
   final ActivityCategory? existingCategory;
@@ -18,7 +19,9 @@ class _CategoryFormScreenState extends State<CategoryFormScreen> {
   late IconData _selectedIcon;
   late Color _selectedColor;
 
-  // 常用分类图标库
+  bool get _isEditing => widget.existingCategory != null;
+
+  // Curated library of common category icons
   static const List<IconData> _availableIcons = [
     Icons.directions_car_outlined,
     Icons.flight,
@@ -62,58 +65,58 @@ class _CategoryFormScreenState extends State<CategoryFormScreen> {
     Icons.widgets_outlined,
   ];
 
-  // 💡 大幅扩充后的色彩调色板（包含红、橙、黄、绿、青、蓝、紫、粉、棕、灰等多元色系）
+  // Expanded color palette across red, orange, yellow, green, blue, pink, and neutral tones
   static const List<Color> _availableColors = [
-    // 红色系
-    Color(0xFFE53935), // 鲜红
-    Color(0xFFD84315), // 赤红
-    Color(0xFFC2185B), // 玫瑰红
-    
-    // 橙棕系
-    Color(0xFFE65100), // 深橙
-    Color(0xFFF57C00), // 活力橙
-    Color(0xFFC07028), // 暖棕
-    Color(0xFF8D6E63), // 咖啡棕
-    
-    // 黄色系
-    Color(0xFFFFA000), // 琥珀黄
-    Color(0xFFFFB300), // 金黄
-    Color(0xFFFFC107), // 亮黄
-    
-    // 绿色系
-    Color(0xFF188038), // 森林绿
-    Color(0xFF43A047), // 草地绿
-    Color(0xFF7CB342), // 苹果绿
-    Color(0xFF00897B), // 墨绿/松石绿
-    
-    // 蓝青系
-    Color(0xFF00ACC1), // 青色
-    Color(0xFF039BE5), // 湖蓝
-    Color(0xFF1A73E8), // 经典蓝
-    Color(0xFF3949AB), // 靛青蓝
-    
-    // 紫粉系
-    Color(0xFF3F51B5), // 靛青蓝
-    Color(0xFF0288D1), // 深湖蓝
-    Color(0xFFE52592), // 荧光粉
-    Color(0xFFEC407A), // 珊瑚粉
-    
-    // 高级灰色系
-    Color(0xFF607D8B), // 蓝灰
-    Color(0xFF546E7A), // 板岩灰
-    Color(0xFF424242), // 暗灰
+    // Reds
+    Color(0xFFE53935), // Vivid red
+    Color(0xFFD84315), // Deep crimson
+    Color(0xFFC2185B), // Rose red
+
+    // Oranges & browns
+    Color(0xFFE65100), // Deep orange
+    Color(0xFFF57C00), // Vibrant orange
+    Color(0xFFC07028), // Warm brown
+    Color(0xFF8D6E63), // Coffee brown
+
+    // Yellows
+    Color(0xFFFFA000), // Amber
+    Color(0xFFFFB300), // Gold
+    Color(0xFFFFC107), // Bright yellow
+
+    // Greens
+    Color(0xFF188038), // Forest green
+    Color(0xFF43A047), // Grass green
+    Color(0xFF7CB342), // Apple green
+    Color(0xFF00897B), // Teal green
+
+    // Blues & cyans
+    Color(0xFF00ACC1), // Cyan
+    Color(0xFF039BE5), // Sky blue
+    Color(0xFF1A73E8), // Primary blue
+    Color(0xFF3949AB), // Indigo blue
+
+    // Indigos & pinks
+    Color(0xFF3F51B5), // Deep indigo
+    Color(0xFF0288D1), // Ocean blue
+    Color(0xFFE52592), // Magenta pink
+    Color(0xFFEC407A), // Coral pink
+
+    // Neutrals
+    Color(0xFF607D8B), // Blue grey
+    Color(0xFF546E7A), // Slate grey
+    Color(0xFF424242), // Charcoal grey
   ];
 
   @override
   void initState() {
     super.initState();
-    final isEditing = widget.existingCategory != null;
     _nameController = TextEditingController(
-        text: isEditing ? widget.existingCategory!.name : '');
+      text: _isEditing ? widget.existingCategory!.name : '',
+    );
     _selectedIcon =
-        isEditing ? widget.existingCategory!.icon : _availableIcons[0];
+        _isEditing ? widget.existingCategory!.icon : _availableIcons[0];
     _selectedColor =
-        isEditing ? widget.existingCategory!.color : _availableColors[0];
+        _isEditing ? widget.existingCategory!.color : _availableColors[0];
   }
 
   @override
@@ -127,9 +130,8 @@ class _CategoryFormScreenState extends State<CategoryFormScreen> {
     if (name.isEmpty) return;
 
     final provider = Provider.of<ActivityProvider>(context, listen: false);
-    final isEditing = widget.existingCategory != null;
 
-    if (isEditing) {
+    if (_isEditing) {
       provider.updateCategory(ActivityCategory(
         id: widget.existingCategory!.id,
         name: name,
@@ -150,8 +152,6 @@ class _CategoryFormScreenState extends State<CategoryFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isEditing = widget.existingCategory != null;
-
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
@@ -162,7 +162,7 @@ class _CategoryFormScreenState extends State<CategoryFormScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          isEditing ? 'Edit Category' : 'Create a New Category',
+          _isEditing ? 'Edit Category' : 'Create a New Category',
           style: const TextStyle(
             color: Colors.black87,
             fontSize: 18,
@@ -182,7 +182,7 @@ class _CategoryFormScreenState extends State<CategoryFormScreen> {
                 children: [
                   const SizedBox(height: 10),
 
-                  // 1. 顶部预览 Circle + Category Name 输入框
+                  // 1. Live preview badge and category name input
                   Row(
                     children: [
                       AnimatedContainer(
@@ -204,11 +204,15 @@ class _CategoryFormScreenState extends State<CategoryFormScreen> {
                         child: TextField(
                           controller: _nameController,
                           style: const TextStyle(
-                              color: Colors.black87, fontSize: 18),
+                            color: Colors.black87,
+                            fontSize: 18,
+                          ),
                           decoration: const InputDecoration(
                             hintText: 'Category name',
-                            hintStyle:
-                                TextStyle(color: Colors.black38, fontSize: 18),
+                            hintStyle: TextStyle(
+                              color: Colors.black38,
+                              fontSize: 18,
+                            ),
                             enabledBorder: UnderlineInputBorder(
                               borderSide: BorderSide(color: Colors.black12),
                             ),
@@ -223,13 +227,14 @@ class _CategoryFormScreenState extends State<CategoryFormScreen> {
 
                   const SizedBox(height: 28),
 
-                  // 2. Category Color 选色器（未选中为白底小圆点，选中完全填满）
+                  // 2. Horizontal category color selector
                   const Text(
                     'Category color',
                     style: TextStyle(
-                        color: Colors.black54,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600),
+                      color: Colors.black54,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
@@ -256,7 +261,9 @@ class _CategoryFormScreenState extends State<CategoryFormScreen> {
                               border: isSelected
                                   ? null
                                   : Border.all(
-                                      color: Colors.grey.shade300, width: 1),
+                                      color: Colors.grey.shade300,
+                                      width: 1,
+                                    ),
                               boxShadow: [
                                 if (!isSelected)
                                   BoxShadow(
@@ -286,13 +293,14 @@ class _CategoryFormScreenState extends State<CategoryFormScreen> {
 
                   const SizedBox(height: 28),
 
-                  // 3. Category Icon 网格图标库
+                  // 3. Category icon picker grid
                   const Text(
                     'Category icon',
                     style: TextStyle(
-                        color: Colors.black54,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600),
+                      color: Colors.black54,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 12),
 
@@ -335,32 +343,19 @@ class _CategoryFormScreenState extends State<CategoryFormScreen> {
               ),
             ),
 
-            // 4. 底部 Save 胶囊按钮
+            // 4. Bottom pill-shaped save button
             Positioned(
               left: 20,
               right: 20,
               bottom: 20,
-              child: SizedBox(
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _selectedColor,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(25),
-                    ),
-                    elevation: 3,
-                  ),
-                  onPressed: _saveCategory,
-                  child: Text(
-                    isEditing ? 'Update Category' : 'Create a Category',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
+              child: PrimaryActionButton(
+                label: _isEditing ? 'Update Category' : 'Create a Category',
+                onPressed: _saveCategory,
+                backgroundColor: _selectedColor,
+                height: 50.0,
+                borderRadius: 25.0,
+                elevation: 3.0,
+                fontSize: 16.0,
               ),
             ),
           ],
