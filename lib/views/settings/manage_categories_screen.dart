@@ -75,18 +75,24 @@ class ManageCategoriesScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              title: Text(category.name,
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              title: Text(
+                category.name,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
+                    visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.edit_outlined,
                         color: Colors.grey, size: 20),
                     onPressed: () =>
                         _navigateToForm(context, category: category),
                   ),
                   IconButton(
+                    visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.delete_outline,
                         color: Colors.redAccent, size: 20),
                     onPressed: () async {

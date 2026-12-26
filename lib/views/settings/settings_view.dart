@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../providers/activity_provider.dart';
-import '../../services/firebase_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/firebase_service.dart';
 import 'manage_categories_screen.dart';
-import 'manage_labels_screen.dart';
 import 'manage_excluded_days_screen.dart';
+import 'manage_labels_screen.dart';
+import 'widgets/account_sync_card.dart';
+import 'widgets/email_auth_dialog.dart';
+import 'widgets/google_consent_dialog.dart';
 
 class SettingsView extends StatefulWidget {
   const SettingsView({super.key});
@@ -25,13 +28,23 @@ class _SettingsViewState extends State<SettingsView> {
     });
   }
 
-  void _exportBackupFile(BuildContext context) async {
+  Future<void> _refreshLocalDataAfterAuth({bool pullFromCloud = false}) async {
+    final provider = Provider.of<ActivityProvider>(context, listen: false);
+    if (pullFromCloud) {
+      await FirebaseService.instance
+          .pullCloudFirestoreToLocal(isAccountSwitch: true);
+    }
+    await provider.fetchCategories();
+    await provider.fetchActivities();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _exportBackupFile() async {
     try {
       final provider = Provider.of<ActivityProvider>(context, listen: false);
       final file = await provider.exportBackupToFile();
 
-      if (!context.mounted) return;
-
+      if (!mounted) return;
       final fileName = file.path.split('/').last.split('\\').last;
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -52,259 +65,141 @@ class _SettingsViewState extends State<SettingsView> {
         ),
       );
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Export failed: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
-  void _importBackupFromFile(BuildContext context) async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Export failed: $e'),
+          backgroundColor: Colors.red,
+        ),
       );
-
-      if (result != null && result.files.single.path != null) {
-        final filePath = result.files.single.path!;
-        if (!context.mounted) return;
-
-        final provider = Provider.of<ActivityProvider>(context, listen: false);
-        final count = await provider.importBackupFromFilePath(filePath);
-
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Successfully restored $count records from file!'),
-              backgroundColor: const Color(0xFF188038),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Restore from file failed: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
     }
   }
 
-  void _showGoogleConsentDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.account_circle, color: Color(0xFF4285F4), size: 24),
-            SizedBox(width: 8),
-            Text('Google Privacy & Terms', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          ],
+  Future<void> _importBackupFromFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(type: FileType.any);
+      final filePath = result?.files.single.path;
+      if (filePath == null || !mounted) return;
+
+      final provider = Provider.of<ActivityProvider>(context, listen: false);
+      final count = await provider.importBackupFromFilePath(filePath);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Successfully restored $count records from file!'),
+          backgroundColor: const Color(0xFF188038),
         ),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'By signing in with Google, you authorize Life Tracker to access your Google account name, email address, and profile photo for cloud data synchronization.',
-              style: TextStyle(fontSize: 12, color: Colors.black87),
-            ),
-            SizedBox(height: 12),
-            Text(
-              'By continuing, you agree to Life Tracker\'s Terms of Service and Google\'s Privacy Policy.',
-              style: TextStyle(fontSize: 11, color: Colors.grey),
-            ),
-          ],
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Restore from file failed: $e'),
+          backgroundColor: Colors.red,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                final user = await AuthService.instance.signInWithGoogle();
-                if (user != null && context.mounted) {
-                  final provider =
-                      Provider.of<ActivityProvider>(context, listen: false);
-                  await FirebaseService.instance
-                      .pullCloudFirestoreToLocal(isAccountSwitch: true);
-                  await provider.fetchCategories();
-                  await provider.fetchActivities();
-                  setState(() {});
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                          'Welcome, ${user.displayName}! Google Cloud Sync active.'),
-                      backgroundColor: const Color(0xFF188038),
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Google Play Services unavailable on this device. Switching to Account Sign In.'),
-                      backgroundColor: Colors.orange.shade800,
-                      duration: const Duration(seconds: 3),
-                    ),
-                  );
-                  _showEmailSignInDialog(context);
-                }
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF4285F4),
-              foregroundColor: Colors.white,
+      );
+    }
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    final agreed = await GoogleConsentDialog.show(context);
+    if (!agreed || !mounted) return;
+
+    try {
+      final user = await AuthService.instance.signInWithGoogle();
+      if (user != null && mounted) {
+        await _refreshLocalDataAfterAuth(pullFromCloud: true);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Welcome, ${user.displayName}! Google Cloud Sync active.',
             ),
-            child: const Text('Agree & Continue'),
+            backgroundColor: const Color(0xFF188038),
           ),
-        ],
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Google Play Services unavailable on this device. Switching to Account Sign In.',
+          ),
+          backgroundColor: Colors.orange.shade800,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      await _handleEmailSignIn();
+    }
+  }
+
+  Future<void> _handleEmailSignIn() async {
+    final result = await EmailAuthDialog.show(context);
+    if (result == null || !mounted) return;
+
+    await _refreshLocalDataAfterAuth(pullFromCloud: true);
+    if (!mounted) return;
+
+    final snackMsg = result.isSignUp
+        ? 'Account created! Firebase verification email sent to ${result.user.email}.'
+        : 'Welcome, ${result.user.displayName}! Cloud sync enabled.';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(snackMsg),
+        backgroundColor: const Color(0xFF188038),
+        duration: const Duration(seconds: 4),
       ),
     );
   }
 
-  void _showEmailSignInDialog(BuildContext context) {
-    final emailController = TextEditingController();
-    final passwordController = TextEditingController();
-    bool isSignUp = false;
+  Future<void> _handleSignOut() async {
+    await AuthService.instance.signOut();
+    if (!mounted) return;
+    await _refreshLocalDataAfterAuth();
+  }
 
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(isSignUp ? 'Create New Account' : 'Account Sign In'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                isSignUp
-                    ? 'Register a new account with your email and password (minimum 6 characters):'
-                    : 'Enter your registered email and password to sign in:',
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: emailController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Email Address',
-                  hintText: 'user@example.com',
-                  border: OutlineInputBorder(),
-                ),
-                style: const TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Password',
-                  hintText: '••••••••',
-                  border: OutlineInputBorder(),
-                ),
-                style: const TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () {
-                      setDialogState(() {
-                        isSignUp = !isSignUp;
-                      });
-                    },
-                    child: Text(
-                      isSignUp
-                          ? 'Already have an account? Sign In'
-                          : "Don't have an account? Sign Up",
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final email = emailController.text.trim();
-                final password = passwordController.text;
-
-                if (email.isEmpty || password.isEmpty) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(
-                      content: Text('Please enter both email and password'),
-                      backgroundColor: Colors.orange,
-                    ),
-                  );
-                  return;
-                }
-
-                try {
-                  final user = isSignUp
-                      ? await AuthService.instance.signUp(email, password)
-                      : await AuthService.instance.signIn(email, password);
-
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (context.mounted) {
-                    final provider =
-                        Provider.of<ActivityProvider>(context, listen: false);
-                    await FirebaseService.instance
-                        .pullCloudFirestoreToLocal(isAccountSwitch: true);
-                    await provider.fetchCategories();
-                    await provider.fetchActivities();
-                    setState(() {});
-                    if (!context.mounted) return;
-                    final snackMsg = isSignUp
-                        ? 'Account created! Firebase verification email sent to $email.'
-                        : 'Welcome, ${user.displayName}! Cloud sync enabled.';
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(snackMsg),
-                        backgroundColor: const Color(0xFF188038),
-                        duration: const Duration(seconds: 4),
-                      ),
-                    );
-                  }
-                } catch (e) {
-                  final errorMsg = e.toString().replaceAll('Exception: ', '');
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(
-                        content: Text(errorMsg),
-                        backgroundColor: Colors.red,
-                      ),
-                    );
-                  }
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1A73E8),
-                foregroundColor: Colors.white,
-              ),
-              child: Text(isSignUp ? 'Sign Up' : 'Sign In'),
-            ),
-          ],
+  Widget _buildSectionHeader(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4.0, bottom: 6.0),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          color: Colors.grey,
+          letterSpacing: 0.5,
         ),
       ),
     );
+  }
+
+  Widget _buildSettingsTile({
+    required Color avatarColor,
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: avatarColor,
+        child: Icon(icon, color: iconColor, size: 22),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(fontSize: 12, color: Colors.grey),
+      ),
+      trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+      onTap: onTap,
+    );
+  }
+
+  void _pushScreen(Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
   }
 
   @override
@@ -312,272 +207,90 @@ class _SettingsViewState extends State<SettingsView> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: const Text('Settings',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Settings',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         backgroundColor: Colors.white,
         elevation: 0,
       ),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 16.0),
         children: [
-          const Padding(
-            padding: EdgeInsets.only(left: 4.0, bottom: 6.0),
-            child: Text(
-              'ACCOUNT & CLOUD SYNC',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ),
-          Card(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            elevation: 1,
-            child: AuthService.instance.isSignedIn
-                ? ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: const Color(0xFFE8F0FE),
-                      backgroundImage:
-                          AuthService.instance.currentUser?.photoUrl != null
-                              ? NetworkImage(
-                                  AuthService.instance.currentUser!.photoUrl!)
-                              : null,
-                      child: AuthService.instance.currentUser?.photoUrl == null
-                          ? const Icon(Icons.account_circle,
-                              color: Color(0xFF1A73E8), size: 24)
-                          : null,
-                    ),
-                    title: Text(
-                      AuthService.instance.currentUser!.displayName,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      AuthService.instance.currentUser!.email,
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
-                    ),
-                    trailing: OutlinedButton(
-                      onPressed: () async {
-                        await AuthService.instance.signOut();
-                        if (context.mounted) {
-                          final provider = Provider.of<ActivityProvider>(context, listen: false);
-                          await provider.fetchCategories();
-                          await provider.fetchActivities();
-                        }
-                        setState(() {});
-                      },
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      child:
-                          const Text('Sign Out', style: TextStyle(fontSize: 12)),
-                    ),
-                  )
-                : Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.cloud_sync_outlined,
-                                color: Color(0xFF1A73E8), size: 22),
-                            SizedBox(width: 8),
-                            Text(
-                              'Account Authentication',
-                              style: TextStyle(
-                                  fontSize: 15, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Choose an option to sign in and enable unified Cloud Sync across devices:',
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ElevatedButton.icon(
-                                onPressed: () =>
-                                    _showGoogleConsentDialog(context),
-                                icon: const Icon(Icons.g_mobiledata, size: 22),
-                                label: const Text('Sign in with Google',
-                                    style: TextStyle(fontSize: 12)),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF4285F4),
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 10.0),
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8)),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () =>
-                                    _showEmailSignInDialog(context),
-                                icon: const Icon(Icons.email_outlined,
-                                    size: 16),
-                                label: const Text('Sign in with Email',
-                                    style: TextStyle(fontSize: 12)),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: const Color(0xFF1A73E8),
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 10.0),
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8)),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          '* By signing in, you agree to Life Tracker\'s Terms of Service and Google\'s Privacy Policy.',
-                          style: TextStyle(fontSize: 10, color: Colors.grey),
-                        ),
-                      ],
-                    ),
-                  ),
+          _buildSectionHeader('ACCOUNT & CLOUD SYNC'),
+          AccountSyncCard(
+            currentUser: AuthService.instance.currentUser,
+            onSignOut: _handleSignOut,
+            onGoogleSignInTap: _handleGoogleSignIn,
+            onEmailSignInTap: _handleEmailSignIn,
           ),
           const SizedBox(height: 16),
-          const Padding(
-            padding: EdgeInsets.only(left: 4.0, bottom: 6.0),
-            child: Text(
-              'DATA BACKUP & RESTORE',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ),
+          _buildSectionHeader('DATA BACKUP & RESTORE'),
           Card(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             elevation: 1,
-            child: ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFE6F4EA),
-                child: Icon(Icons.drive_folder_upload,
-                    color: Color(0xFF188038), size: 22),
-              ),
-              title: const Text('Export Backup File',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text(
-                  'Save .json backup file directly to Downloads',
-                  style: TextStyle(fontSize: 12, color: Colors.grey)),
-              trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-              onTap: () => _exportBackupFile(context),
+            child: _buildSettingsTile(
+              avatarColor: const Color(0xFFE6F4EA),
+              icon: Icons.drive_folder_upload,
+              iconColor: const Color(0xFF188038),
+              title: 'Export Backup File',
+              subtitle: 'Save .json backup file directly to Downloads',
+              onTap: _exportBackupFile,
             ),
           ),
           const SizedBox(height: 10),
           Card(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             elevation: 1,
-            child: ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFFEF7E0),
-                child: Icon(Icons.file_open,
-                    color: Color(0xFFF9AB00), size: 22),
-              ),
-              title: const Text('Restore From File',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text(
+            child: _buildSettingsTile(
+              avatarColor: const Color(0xFFFEF7E0),
+              icon: Icons.file_open,
+              iconColor: const Color(0xFFF9AB00),
+              title: 'Restore From File',
+              subtitle:
                   'Pick a .json backup file from phone storage to restore',
-                  style: TextStyle(fontSize: 12, color: Colors.grey)),
-              trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-              onTap: () => _importBackupFromFile(context),
+              onTap: _importBackupFromFile,
             ),
           ),
           const SizedBox(height: 16),
-          const Padding(
-            padding: EdgeInsets.only(left: 4.0, bottom: 6.0),
-            child: Text(
-              'APP CONFIGURATION',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ),
+          _buildSectionHeader('APP CONFIGURATION'),
           Card(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             elevation: 1,
             child: Column(
               children: [
-                ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFE8F0FE),
-                    child: Icon(Icons.category_outlined,
-                        color: Color(0xFF1A73E8), size: 22),
-                  ),
-                  title: const Text('Manage Categories',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Add, edit icons, or change category colors',
-                      style: TextStyle(fontSize: 12, color: Colors.grey)),
-                  trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const ManageCategoriesScreen(),
-                      ),
-                    );
-                  },
+                _buildSettingsTile(
+                  avatarColor: const Color(0xFFE8F0FE),
+                  icon: Icons.category_outlined,
+                  iconColor: const Color(0xFF1A73E8),
+                  title: 'Manage Categories',
+                  subtitle: 'Add, edit icons, or change category colors',
+                  onTap: () => _pushScreen(const ManageCategoriesScreen()),
                 ),
                 const Divider(height: 1),
-                ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFE8F0FE),
-                    child: Icon(Icons.label_outlined,
-                        color: Color(0xFF1A73E8), size: 22),
-                  ),
-                  title: const Text('Manage Labels',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Create Spendee-style tags with emojis & colors',
-                      style: TextStyle(fontSize: 12, color: Colors.grey)),
-                  trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const ManageLabelsScreen(),
-                      ),
-                    );
-                  },
+                _buildSettingsTile(
+                  avatarColor: const Color(0xFFE8F0FE),
+                  icon: Icons.label_outlined,
+                  iconColor: const Color(0xFF1A73E8),
+                  title: 'Manage Labels',
+                  subtitle: 'Create Spendee-style tags with emojis & colors',
+                  onTap: () => _pushScreen(const ManageLabelsScreen()),
                 ),
                 const Divider(height: 1),
-                ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFFCE8E6),
-                    child: Icon(Icons.event_busy_outlined,
-                        color: Color(0xFFD93025), size: 22),
-                  ),
-                  title: const Text('Excluded Days',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Exclude forgotten days from daily average calculations',
-                      style: TextStyle(fontSize: 12, color: Colors.grey)),
-                  trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const ManageExcludedDaysScreen(),
-                      ),
-                    );
-                  },
+                _buildSettingsTile(
+                  avatarColor: const Color(0xFFFCE8E6),
+                  icon: Icons.event_busy_outlined,
+                  iconColor: const Color(0xFFD93025),
+                  title: 'Excluded Days',
+                  subtitle:
+                      'Exclude forgotten days from daily average calculations',
+                  onTap: () => _pushScreen(const ManageExcludedDaysScreen()),
                 ),
               ],
             ),
