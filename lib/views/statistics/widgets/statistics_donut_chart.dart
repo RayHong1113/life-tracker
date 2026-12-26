@@ -27,7 +27,11 @@ class RadialLinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+  bool shouldRepaint(covariant RadialLinePainter oldDelegate) {
+    return start != oldDelegate.start ||
+        end != oldDelegate.end ||
+        color != oldDelegate.color;
+  }
 }
 
 /// Circular donut chart with external indicator badges and percentage labels.
