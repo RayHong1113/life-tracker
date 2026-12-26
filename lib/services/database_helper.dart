@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 import '../models/activity_log.dart';
@@ -32,6 +33,7 @@ class DatabaseHelper {
     );
   }
 
+  /// Ensures all schema tables and columns exist once when the database is opened.
   static Future<void> _ensureSchemaUpToDate(Database db) async {
     try {
       await db.execute('ALTER TABLE activity_logs ADD COLUMN label_id TEXT');
@@ -43,7 +45,9 @@ class DatabaseHelper {
       await db.execute('ALTER TABLE activity_logs ADD COLUMN label_names TEXT');
     } catch (_) {}
     try {
-      await db.execute('ALTER TABLE categories ADD COLUMN sort_order INTEGER DEFAULT 0');
+      await db.execute(
+        'ALTER TABLE categories ADD COLUMN sort_order INTEGER DEFAULT 0',
+      );
     } catch (_) {}
     try {
       await db.execute('''
@@ -64,10 +68,19 @@ class DatabaseHelper {
         )
       ''');
     } catch (_) {}
+    try {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS users (
+          email TEXT PRIMARY KEY,
+          password_hash TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      ''');
+    } catch (_) {}
   }
 
   Future<void> _createDB(Database db, int version) async {
-    // 1. 创建 activity_logs 表
+    // 1. Create activity_logs table
     await db.execute('''
       CREATE TABLE activity_logs (
         id TEXT PRIMARY KEY,
@@ -82,7 +95,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // 2. 创建 categories 表
+    // 2. Create categories table
     await db.execute('''
       CREATE TABLE categories (
         id TEXT PRIMARY KEY,
@@ -93,7 +106,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // 3. 创建 labels 表
+    // 3. Create labels table
     await db.execute('''
       CREATE TABLE labels (
         id TEXT PRIMARY KEY,
@@ -104,7 +117,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // 4. 创建 user_settings & users 表
+    // 4. Create user_settings & users tables
     await db.execute('''
       CREATE TABLE user_settings (
         key TEXT PRIMARY KEY,
@@ -133,7 +146,6 @@ class DatabaseHelper {
       ''');
     }
 
-    // 💡 4. 老用户升级：版本小于 4 时补充创建 user_settings 表
     if (oldVersion < 4) {
       await db.execute('''
         CREATE TABLE IF NOT EXISTS user_settings (
@@ -174,7 +186,15 @@ class DatabaseHelper {
 
     return allActivities.where((activity) {
       final start = activity.startTime;
-      final end = activity.endTime ?? DateTime(start.year, start.month, start.day, start.hour + 1, start.minute, start.second);
+      final end = activity.endTime ??
+          DateTime(
+            start.year,
+            start.month,
+            start.day,
+            start.hour + 1,
+            start.minute,
+            start.second,
+          );
 
       return start.isBefore(dayEnd) && end.isAfter(dayStart);
     }).toList();
@@ -212,10 +232,8 @@ class DatabaseHelper {
 
   Future<List<ActivityCategory>> getAllCategories() async {
     final db = await instance.database;
-    try {
-      await db.execute('ALTER TABLE categories ADD COLUMN sort_order INTEGER DEFAULT 0');
-    } catch (_) {}
-    final result = await db.query('categories', orderBy: 'sort_order ASC, rowid ASC');
+    final result =
+        await db.query('categories', orderBy: 'sort_order ASC, rowid ASC');
     return result.map((json) => ActivityCategory.fromMap(json)).toList();
   }
 
@@ -266,24 +284,8 @@ class DatabaseHelper {
 
   Future<List<ActivityCategoryLabel>> getAllLabels() async {
     final db = await instance.database;
-    try {
-      await db.execute('''
-        CREATE TABLE IF NOT EXISTS labels (
-          id TEXT PRIMARY KEY,
-          name TEXT NOT NULL,
-          icon_emoji TEXT NOT NULL,
-          color INTEGER NOT NULL,
-          sort_order INTEGER DEFAULT 0
-        )
-      ''');
-    } catch (_) {}
-    try {
-      await db.execute('ALTER TABLE activity_logs ADD COLUMN label_id TEXT');
-      await db.execute('ALTER TABLE activity_logs ADD COLUMN label_name TEXT');
-      await db.execute('ALTER TABLE activity_logs ADD COLUMN label_names TEXT');
-    } catch (_) {}
-
-    final result = await db.query('labels', orderBy: 'sort_order ASC, rowid ASC');
+    final result =
+        await db.query('labels', orderBy: 'sort_order ASC, rowid ASC');
     return result.map((json) => ActivityCategoryLabel.fromMap(json)).toList();
   }
 
@@ -321,7 +323,7 @@ class DatabaseHelper {
     );
   }
 
-  // ==================== User Settings API (💡 规范方法) ====================
+  // ==================== User Settings API ====================
 
   Future<void> saveSetting(String key, String value) async {
     final db = await instance.database;
@@ -347,19 +349,35 @@ class DatabaseHelper {
 
   // ==================== Data Backup & Restore API ====================
 
+  /// Exports activities, categories, labels, and excluded dates as a JSON-ready map.
   Future<Map<String, dynamic>> exportBackupData() async {
     final db = await instance.database;
     final activityResult = await db.query('activity_logs');
     final categoryResult = await db.query('categories');
+    final labelResult = await db.query('labels');
+    final excludedDatesRaw = await getSetting('excluded_dates');
+
+    List<String> excludedDates = [];
+    if (excludedDatesRaw != null && excludedDatesRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(excludedDatesRaw);
+        if (decoded is List) {
+          excludedDates = decoded.map((e) => e.toString()).toList();
+        }
+      } catch (_) {}
+    }
 
     return {
-      'version': 1,
+      'version': 2,
       'exported_at': DateTime.now().toIso8601String(),
       'activity_logs': activityResult,
       'categories': categoryResult,
+      'labels': labelResult,
+      'excluded_dates': excludedDates,
     };
   }
 
+  /// Imports activities, categories, labels, and excluded dates (compatible with v1 and v2 backups).
   Future<int> importBackupData(Map<String, dynamic> backupMap) async {
     final db = await instance.database;
     int importedCount = 0;
@@ -371,6 +389,19 @@ class DatabaseHelper {
           if (item is Map<String, dynamic>) {
             await txn.insert(
               'categories',
+              item,
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          }
+        }
+      }
+
+      if (backupMap['labels'] is List) {
+        final labelsList = backupMap['labels'] as List;
+        for (var item in labelsList) {
+          if (item is Map<String, dynamic>) {
+            await txn.insert(
+              'labels',
               item,
               conflictAlgorithm: ConflictAlgorithm.replace,
             );
@@ -391,6 +422,22 @@ class DatabaseHelper {
           }
         }
       }
+
+      final rawExcluded = backupMap['excluded_dates'];
+      if (rawExcluded is List) {
+        final normalized = rawExcluded.map((e) => e.toString()).toSet().toList();
+        await txn.insert(
+          'user_settings',
+          {'key': 'excluded_dates', 'value': jsonEncode(normalized)},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      } else if (rawExcluded is String && rawExcluded.isNotEmpty) {
+        await txn.insert(
+          'user_settings',
+          {'key': 'excluded_dates', 'value': rawExcluded},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
     });
 
     return importedCount;
@@ -400,13 +447,6 @@ class DatabaseHelper {
 
   Future<void> registerUser(String email, String passwordHash) async {
     final db = await database;
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS users (
-        email TEXT PRIMARY KEY,
-        password_hash TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      )
-    ''');
     await db.insert(
       'users',
       {
@@ -420,13 +460,6 @@ class DatabaseHelper {
 
   Future<Map<String, dynamic>?> getUser(String email) async {
     final db = await database;
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS users (
-        email TEXT PRIMARY KEY,
-        password_hash TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      )
-    ''');
     final results = await db.query(
       'users',
       where: 'LOWER(email) = ?',
@@ -436,7 +469,7 @@ class DatabaseHelper {
     return null;
   }
 
-  /// Clear all local activity logs, categories, and labels upon account sign out
+  /// Clears all local activity logs, categories, and labels upon account sign out.
   Future<void> clearLocalUserData() async {
     final db = await database;
     await db.delete('activity_logs');

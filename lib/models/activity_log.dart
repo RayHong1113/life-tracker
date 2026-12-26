@@ -152,4 +152,29 @@ class ActivityLog {
     );
     return endUtc.difference(startUtc);
   }
+
+  /// Returns a copy of this activity log with selectively updated fields.
+  ActivityLog copyWith({
+    String? id,
+    String? title,
+    DateTime? startTime,
+    DateTime? endTime,
+    String? description,
+    Color? color,
+    String? labelId,
+    String? labelName,
+    List<String>? labelNames,
+  }) {
+    return ActivityLog(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      startTime: startTime ?? this.startTime,
+      endTime: endTime ?? this.endTime,
+      description: description ?? this.description,
+      color: color ?? this.color,
+      labelId: labelId ?? this.labelId,
+      labelName: labelName ?? this.labelName,
+      labelNames: labelNames ?? this.labelNames,
+    );
+  }
 }

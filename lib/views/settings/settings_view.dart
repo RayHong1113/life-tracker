@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../providers/activity_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firebase_service.dart';
 import 'manage_categories_screen.dart';
@@ -82,7 +83,10 @@ class _SettingsViewState extends State<SettingsView> {
       if (filePath == null || !mounted) return;
 
       final provider = Provider.of<ActivityProvider>(context, listen: false);
+      final settingsProvider =
+          Provider.of<SettingsProvider>(context, listen: false);
       final count = await provider.importBackupFromFilePath(filePath);
+      await settingsProvider.loadSettings();
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

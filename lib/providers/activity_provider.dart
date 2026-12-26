@@ -16,7 +16,7 @@ class ActivityProvider with ChangeNotifier {
   List<ActivityCategoryLabel> _labels = List.from(_defaultLabels);
   DateTime _selectedDate = DateTime.now();
 
-  // 默认初始分类列表
+  // Default initial categories
   static final List<ActivityCategory> _defaultCategories = [
     ActivityCategory(id: '1', name: 'Coding', icon: Icons.code, color: const Color(0xFF1A73E8)),
     ActivityCategory(id: '2', name: 'Work', icon: Icons.work_outline, color: const Color(0xFFD93025)),
@@ -28,7 +28,7 @@ class ActivityProvider with ChangeNotifier {
     ActivityCategory(id: '8', name: 'Rest', icon: Icons.bedtime_outlined, color: Colors.teal),
   ];
 
-  // 默认初始标签列表 (LifeTracker 生活追踪风格：支持英文 + Emoji)
+  // Default initial labels with icons/emojis
   static final List<ActivityCategoryLabel> _defaultLabels = [
     ActivityCategoryLabel(id: 'l1', name: '✍️ Writing', sortOrder: 0),
     ActivityCategoryLabel(id: 'l2', name: '🪥 Grooming', sortOrder: 1),
@@ -60,8 +60,8 @@ class ActivityProvider with ChangeNotifier {
     } catch (e) {
       debugPrint('Cloud sync init error: $e');
     }
-    await fetchCategories(); // 💡 优先加载分类
-    await fetchLabels();     // 💡 加载标签
+    await fetchCategories();
+    await fetchLabels();
     await fetchActivities();
   }
 
@@ -93,7 +93,15 @@ class ActivityProvider with ChangeNotifier {
 
     return _activities.where((activity) {
       final start = activity.startTime;
-      final end = activity.endTime ?? DateTime(start.year, start.month, start.day, start.hour + 1, start.minute, start.second);
+      final end = activity.endTime ??
+          DateTime(
+            start.year,
+            start.month,
+            start.day,
+            start.hour + 1,
+            start.minute,
+            start.second,
+          );
 
       return start.isBefore(dayEnd) && end.isAfter(dayStart);
     }).toList();
@@ -116,7 +124,6 @@ class ActivityProvider with ChangeNotifier {
     }
   }
 
-  // 💡 删除指定 ActivityLog
   Future<void> deleteActivity(String id) async {
     _activities.removeWhere((a) => a.id == id);
     notifyListeners();
@@ -124,15 +131,15 @@ class ActivityProvider with ChangeNotifier {
     await FirebaseService.instance.deleteFirestoreActivity(id);
   }
 
-  // ==================== Categories (SQLite 持久化) ====================
+  // ==================== Categories (SQLite Persistence) ====================
 
   Future<void> fetchCategories() async {
     final dbCategories = await DatabaseHelper.instance.getAllCategories();
-    
+
     if (dbCategories.isNotEmpty) {
       _categories = dbCategories;
     } else {
-      // 首次安装无数据时，写入默认数据进 SQLite
+      // Seed default categories on fresh install
       _categories = List.from(_defaultCategories);
       for (var cat in _defaultCategories) {
         await DatabaseHelper.instance.insertCategory(cat);
@@ -170,20 +177,16 @@ class ActivityProvider with ChangeNotifier {
     if (index != -1) {
       final oldCategory = _categories[index];
       _categories[index] = category;
-      
+
       notifyListeners();
       await DatabaseHelper.instance.updateCategory(category);
 
-      // 💡 关键修复：去掉 || 颜色匹配！只通过旧分类名称（oldCategory.name）来精确寻找关联的日志
+      // Update associated logs by exact category name while preserving all labels and metadata
       for (var i = 0; i < _activities.length; i++) {
         if (_activities[i].title == oldCategory.name) {
-          final updatedLog = ActivityLog(
-            id: _activities[i].id,
-            title: category.name,     // 更新为新名字
-            startTime: _activities[i].startTime,
-            endTime: _activities[i].endTime,
-            description: _activities[i].description,
-            color: category.color,     // 同步更新为新颜色
+          final updatedLog = _activities[i].copyWith(
+            title: category.name,
+            color: category.color,
           );
 
           _activities[i] = updatedLog;
@@ -191,26 +194,28 @@ class ActivityProvider with ChangeNotifier {
         }
       }
 
-      notifyListeners(); // 刷新 Calendar 和 Statistics 视图
+      notifyListeners();
       _autoSyncToFirebase();
     }
   }
 
-  // 💡 联动删除：删除 Category 时，一并清理它名下的所有 ActivityLog
+  /// Deletes a category along with all activity logs recorded under that category.
   Future<void> deleteCategory(String id) async {
     final index = _categories.indexWhere((c) => c.id == id);
     if (index == -1) return;
 
     final targetCategory = _categories[index];
 
-    // 1. 从分类列表和数据库删除 Category
     _categories.removeAt(index);
     await DatabaseHelper.instance.deleteCategory(id);
     await FirebaseService.instance.deleteFirestoreCategory(id);
 
-    // 💡 关键修复：仅匹配 title == targetCategory.name，防止误杀同颜色的无关卡片
-    final logsToRemove = _activities.where((a) =>
-        a.title.toLowerCase() == targetCategory.name.toLowerCase()).toList();
+    // Match strictly by category name to avoid deleting unrelated categories sharing the same color
+    final logsToRemove = _activities
+        .where(
+          (a) => a.title.toLowerCase() == targetCategory.name.toLowerCase(),
+        )
+        .toList();
 
     for (var log in logsToRemove) {
       _activities.removeWhere((a) => a.id == log.id);
@@ -221,26 +226,12 @@ class ActivityProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  // ==================== Labels (Spendee 风格标签) ====================
+  // ==================== Labels ====================
 
   Future<void> fetchLabels() async {
     final dbLabels = await DatabaseHelper.instance.getAllLabels();
     if (dbLabels.isNotEmpty) {
       _labels = dbLabels;
-      final legacyMap = {
-        '🍎 Fruit': '✍️ Writing',
-        '🥩 Beef': '🪥 Grooming',
-        '🥬 Vegetable': '🚿 Shower',
-        '🐟 SeaFood': '🚶 Walking',
-        'Vegetable': '🚿 Shower',
-      };
-      for (var l in List<ActivityCategoryLabel>.from(_labels)) {
-        if (legacyMap.containsKey(l.name)) {
-          final newName = legacyMap[l.name]!;
-          final updated = ActivityCategoryLabel(id: l.id, name: newName, sortOrder: l.sortOrder);
-          await updateLabel(updated);
-        }
-      }
     } else {
       _labels = List.from(_defaultLabels);
       for (var l in _defaultLabels) {
@@ -284,14 +275,7 @@ class ActivityProvider with ChangeNotifier {
           }
 
           if (changed) {
-            final updatedAct = ActivityLog(
-              id: act.id,
-              title: act.title,
-              startTime: act.startTime,
-              endTime: act.endTime,
-              description: act.description,
-              color: act.color,
-              labelId: act.labelId,
+            final updatedAct = act.copyWith(
               labelName: updatedSingleName,
               labelNames: updatedNames,
             );
@@ -398,6 +382,7 @@ class ActivityProvider with ChangeNotifier {
       throw Exception('Please sign in to your account first to enable Cloud Sync');
     }
     await fetchCategories();
+    await fetchLabels();
     await fetchActivities();
     notifyListeners();
     return syncedCount;
