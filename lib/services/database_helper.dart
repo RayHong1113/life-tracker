@@ -469,13 +469,20 @@ class DatabaseHelper {
     return null;
   }
 
-  /// Clears all local activity logs, categories, and labels upon account sign out.
+  /// Clears all local activity logs, categories, labels, and excluded dates upon account sign out.
   Future<void> clearLocalUserData() async {
     final db = await database;
     await db.delete('activity_logs');
     await db.delete('categories');
     try {
       await db.delete('labels');
+    } catch (_) {}
+    try {
+      await db.delete(
+        'user_settings',
+        where: 'key = ?',
+        whereArgs: ['excluded_dates'],
+      );
     } catch (_) {}
   }
 }

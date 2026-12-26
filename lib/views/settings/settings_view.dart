@@ -31,12 +31,16 @@ class _SettingsViewState extends State<SettingsView> {
 
   Future<void> _refreshLocalDataAfterAuth({bool pullFromCloud = false}) async {
     final provider = Provider.of<ActivityProvider>(context, listen: false);
+    final settingsProvider =
+        Provider.of<SettingsProvider>(context, listen: false);
     if (pullFromCloud) {
       await FirebaseService.instance
           .pullCloudFirestoreToLocal(isAccountSwitch: true);
     }
     await provider.fetchCategories();
+    await provider.fetchLabels();
     await provider.fetchActivities();
+    await settingsProvider.loadSettings();
     if (mounted) setState(() {});
   }
 

@@ -33,7 +33,9 @@ class MyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(
-          create: (_) => ActivityProvider(),
+          create: (_) => ActivityProvider(
+            onCloudSettingsUpdated: settingsProvider.loadSettings,
+          ),
         ),
         // Register settingsProvider into MultiProvider
         ChangeNotifierProvider<SettingsProvider>.value(

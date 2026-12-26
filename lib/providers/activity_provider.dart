@@ -2,15 +2,17 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
-import '../models/activity_log.dart';
 import '../models/activity_category.dart';
 import '../models/activity_label.dart';
-import '../services/database_helper.dart';
-import '../services/cloud_sync_service.dart';
+import '../models/activity_log.dart';
 import '../services/auth_service.dart';
+import '../services/cloud_sync_service.dart';
+import '../services/database_helper.dart';
 import '../services/firebase_service.dart';
 
 class ActivityProvider with ChangeNotifier {
+  final Future<void> Function()? onCloudSettingsUpdated;
+
   List<ActivityLog> _activities = [];
   List<ActivityCategory> _categories = List.from(_defaultCategories);
   List<ActivityCategoryLabel> _labels = List.from(_defaultLabels);
@@ -42,7 +44,7 @@ class ActivityProvider with ChangeNotifier {
 
   bool _isOfficialFileRestoring = false;
 
-  ActivityProvider() {
+  ActivityProvider({this.onCloudSettingsUpdated}) {
     _initData();
   }
 
@@ -56,6 +58,7 @@ class ActivityProvider with ChangeNotifier {
       await CloudSyncService.instance.init();
       if (FirebaseService.instance.isSignedIn && !_isOfficialFileRestoring) {
         await FirebaseService.instance.pullCloudFirestoreToLocal();
+        await onCloudSettingsUpdated?.call();
       }
     } catch (e) {
       debugPrint('Cloud sync init error: $e');
@@ -70,10 +73,12 @@ class ActivityProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _autoSyncToFirebase() async {
-    if (FirebaseService.instance.isSignedIn && !_isOfficialFileRestoring) {
-      await FirebaseService.instance.syncFullFirestore();
+  /// Runs an incremental Firestore sync operation when signed in and not restoring a backup file.
+  Future<void> _syncIncremental(Future<void> Function() syncAction) async {
+    if (!FirebaseService.instance.isSignedIn || _isOfficialFileRestoring) {
+      return;
     }
+    await syncAction();
   }
 
   // ==================== Activity Logs ====================
@@ -111,7 +116,9 @@ class ActivityProvider with ChangeNotifier {
     _activities.add(activity);
     notifyListeners();
     await DatabaseHelper.instance.insertActivity(activity);
-    _autoSyncToFirebase();
+    await _syncIncremental(
+      () => FirebaseService.instance.upsertActivity(activity),
+    );
   }
 
   Future<void> updateActivity(ActivityLog activity) async {
@@ -120,7 +127,9 @@ class ActivityProvider with ChangeNotifier {
       _activities[index] = activity;
       notifyListeners();
       await DatabaseHelper.instance.updateActivity(activity);
-      _autoSyncToFirebase();
+      await _syncIncremental(
+        () => FirebaseService.instance.upsertActivity(activity),
+      );
     }
   }
 
@@ -128,7 +137,9 @@ class ActivityProvider with ChangeNotifier {
     _activities.removeWhere((a) => a.id == id);
     notifyListeners();
     await DatabaseHelper.instance.deleteActivity(id);
-    await FirebaseService.instance.deleteFirestoreActivity(id);
+    await _syncIncremental(
+      () => FirebaseService.instance.deleteFirestoreActivity(id),
+    );
   }
 
   // ==================== Categories (SQLite Persistence) ====================
@@ -153,7 +164,9 @@ class ActivityProvider with ChangeNotifier {
     _categories.add(category);
     notifyListeners();
     await DatabaseHelper.instance.insertCategory(category);
-    _autoSyncToFirebase();
+    await _syncIncremental(
+      () => FirebaseService.instance.upsertCategory(category),
+    );
   }
 
   Future<void> reorderCategories(int oldIndex, int newIndex) async {
@@ -169,7 +182,9 @@ class ActivityProvider with ChangeNotifier {
 
     notifyListeners();
     await DatabaseHelper.instance.updateCategoryOrders(_categories);
-    _autoSyncToFirebase();
+    await _syncIncremental(
+      () => FirebaseService.instance.upsertCategoriesBatch(_categories),
+    );
   }
 
   Future<void> updateCategory(ActivityCategory category) async {
@@ -182,6 +197,7 @@ class ActivityProvider with ChangeNotifier {
       await DatabaseHelper.instance.updateCategory(category);
 
       // Update associated logs by exact category name while preserving all labels and metadata
+      final modifiedLogs = <ActivityLog>[];
       for (var i = 0; i < _activities.length; i++) {
         if (_activities[i].title == oldCategory.name) {
           final updatedLog = _activities[i].copyWith(
@@ -190,12 +206,16 @@ class ActivityProvider with ChangeNotifier {
           );
 
           _activities[i] = updatedLog;
+          modifiedLogs.add(updatedLog);
           await DatabaseHelper.instance.updateActivity(updatedLog);
         }
       }
 
       notifyListeners();
-      _autoSyncToFirebase();
+      await _syncIncremental(() async {
+        await FirebaseService.instance.upsertCategory(category);
+        await FirebaseService.instance.upsertActivitiesBatch(modifiedLogs);
+      });
     }
   }
 
@@ -208,7 +228,6 @@ class ActivityProvider with ChangeNotifier {
 
     _categories.removeAt(index);
     await DatabaseHelper.instance.deleteCategory(id);
-    await FirebaseService.instance.deleteFirestoreCategory(id);
 
     // Match strictly by category name to avoid deleting unrelated categories sharing the same color
     final logsToRemove = _activities
@@ -217,13 +236,17 @@ class ActivityProvider with ChangeNotifier {
         )
         .toList();
 
+    final removedIds = logsToRemove.map((log) => log.id).toList();
     for (var log in logsToRemove) {
       _activities.removeWhere((a) => a.id == log.id);
       await DatabaseHelper.instance.deleteActivity(log.id);
-      await FirebaseService.instance.deleteFirestoreActivity(log.id);
     }
 
     notifyListeners();
+    await _syncIncremental(() async {
+      await FirebaseService.instance.deleteFirestoreCategory(id);
+      await FirebaseService.instance.deleteActivitiesBatch(removedIds);
+    });
   }
 
   // ==================== Labels ====================
@@ -246,7 +269,9 @@ class ActivityProvider with ChangeNotifier {
     _labels.add(label);
     notifyListeners();
     await DatabaseHelper.instance.insertLabel(label);
-    _autoSyncToFirebase();
+    await _syncIncremental(
+      () => FirebaseService.instance.upsertLabel(label),
+    );
   }
 
   Future<void> updateLabel(ActivityCategoryLabel label) async {
@@ -256,6 +281,7 @@ class ActivityProvider with ChangeNotifier {
       final newName = label.name;
       _labels[index] = label;
 
+      final modifiedLogs = <ActivityLog>[];
       if (oldName != newName) {
         for (int i = 0; i < _activities.length; i++) {
           final act = _activities[i];
@@ -280,6 +306,7 @@ class ActivityProvider with ChangeNotifier {
               labelNames: updatedNames,
             );
             _activities[i] = updatedAct;
+            modifiedLogs.add(updatedAct);
             await DatabaseHelper.instance.updateActivity(updatedAct);
           }
         }
@@ -287,7 +314,10 @@ class ActivityProvider with ChangeNotifier {
 
       notifyListeners();
       await DatabaseHelper.instance.updateLabel(label);
-      _autoSyncToFirebase();
+      await _syncIncremental(() async {
+        await FirebaseService.instance.upsertLabel(label);
+        await FirebaseService.instance.upsertActivitiesBatch(modifiedLogs);
+      });
     }
   }
 
@@ -304,14 +334,18 @@ class ActivityProvider with ChangeNotifier {
 
     notifyListeners();
     await DatabaseHelper.instance.updateLabelOrders(_labels);
-    _autoSyncToFirebase();
+    await _syncIncremental(
+      () => FirebaseService.instance.upsertLabelsBatch(_labels),
+    );
   }
 
   Future<void> deleteLabel(String id) async {
     _labels.removeWhere((l) => l.id == id);
     notifyListeners();
     await DatabaseHelper.instance.deleteLabel(id);
-    await FirebaseService.instance.deleteFirestoreLabel(id);
+    await _syncIncremental(
+      () => FirebaseService.instance.deleteFirestoreLabel(id),
+    );
   }
 
   // ==================== Backup & Restore ====================
@@ -384,6 +418,7 @@ class ActivityProvider with ChangeNotifier {
     await fetchCategories();
     await fetchLabels();
     await fetchActivities();
+    await onCloudSettingsUpdated?.call();
     notifyListeners();
     return syncedCount;
   }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../services/database_helper.dart';
+import '../services/firebase_service.dart';
 import '../views/statistics/statistics_view.dart';
 import '../views/statistics/category_detail_screen.dart';
 
@@ -63,6 +64,8 @@ class SettingsProvider extends ChangeNotifier {
       } catch (_) {
         _excludedDates = {};
       }
+    } else {
+      _excludedDates = {};
     }
 
     notifyListeners();
@@ -140,9 +143,12 @@ class SettingsProvider extends ChangeNotifier {
     }
   }
 
-  /// Persist excluded dates to local database storage
+  /// Persist excluded dates to local database storage and incrementally sync to Firestore.
   Future<void> _saveExcludedDates() async {
     final jsonString = jsonEncode(_excludedDates.toList());
     await DatabaseHelper.instance.saveSetting('excluded_dates', jsonString);
+    if (FirebaseService.instance.isSignedIn) {
+      await FirebaseService.instance.upsertExcludedDates(_excludedDates);
+    }
   }
 }
