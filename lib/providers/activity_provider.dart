@@ -53,7 +53,18 @@ class ActivityProvider with ChangeNotifier {
   List<ActivityCategory> get categories => List.unmodifiable(_categories);
   List<ActivityCategoryLabel> get labels => List.unmodifiable(_labels);
 
+  // Loads local data from SQLite
+  Future<void> _loadLocalData() async {
+    await fetchCategories();
+    await fetchLabels();
+    await fetchActivities();
+  }
+
   Future<void> _initData() async {
+    // 1. Offline-first: load local SQLite cache immediately so logs appear right away
+    await _loadLocalData();
+
+    // 2. Sync from cloud in the background and refresh UI afterward
     try {
       await CloudSyncService.instance.init();
       if (FirebaseService.instance.isSignedIn && !_isOfficialFileRestoring) {
